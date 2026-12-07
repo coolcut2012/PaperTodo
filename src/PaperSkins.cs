@@ -16,9 +16,10 @@ public static class PaperSkins
         TracingPaper or Aero or Pixel;
     public static string Normalize(string? id) => IsValid(id) ? id! : Paper;
     // A missing field means legacy data; an explicit unknown ID means safe fallback.
+    // Legacy Mica settings keep their old backdrop; other new installations default to Acrylic.
     public static string Resolve(string? skin, string? colorScheme, string? oldBackdrop) =>
         skin != null ? Normalize(skin) : colorScheme == ColorSchemes.Mica
-            ? MicaBackdropTypes.Normalize(oldBackdrop) : Paper;
+            ? MicaBackdropTypes.Normalize(oldBackdrop) : Acrylic;
     public static string Resolve(AppState? state) =>
         Resolve(state?.PaperSkin, state?.ColorScheme, state?.MicaBackdropType);
     public static bool UsesNativeBackdrop(string? id) => id is Mica or Acrylic or ClearAcrylic or
