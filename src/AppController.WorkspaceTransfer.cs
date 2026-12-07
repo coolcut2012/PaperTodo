@@ -84,18 +84,20 @@ public sealed partial class AppController
 
             // Paper links and free-queue identities are local to one workspace.
             // File/program links and the paper's own window geometry remain valid.
-            foreach (var item in moved.Items.Where(item => item.LinkedPaperId != null))
+            foreach (var item in moved.Tabs.SelectMany(tab => tab.Items)
+                         .Where(item => item.LinkedPaperId != null))
                 item.ClearQuickLaunch();
             moved.CapsuleQueueId = "";
             moved.StartupOwnerPluginId = "";
             moved.StartupInstanceKey = "";
 
-            if (moved.Type == PaperTypes.Note && MarkdownImageReferences.Enumerate(moved.Content).Any())
+            if (moved.Tabs.Any(tab => MarkdownImageReferences.Enumerate(tab.Content).Any()))
             {
                 using var images = new NoteImageStore(target.Paths.Images);
                 images.Load();
                 ProtectWorkspaceImageReferences(target, images);
-                moved.Content = _imageStore.CopyImageReferencesTo(images, moved.Id, moved.Content);
+                foreach (var tab in moved.Tabs)
+                    tab.Content = _imageStore.CopyImageReferencesTo(images, moved.Id, tab.Content);
             }
             using (var pluginData = new PaperBodyPluginDataStore(_paperBodyPlugins.PluginRoot, number)
                    { WriteLifetime = _store.WriteLifetime })

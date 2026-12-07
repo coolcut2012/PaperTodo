@@ -73,6 +73,11 @@ public sealed partial class PaperWindow : Window
     private Border? _topBarHost;
     private Grid? _topBarTitleArea;
     private Border? _topBarTitleHost;
+    private Grid? _titleEditLayer;
+    private StackPanel? _tabHeadersHost;
+    private ScrollViewer? _tabHeadersScrollViewer;
+    private Button? _addTabButton;
+    private UIElement? _activeBodyElement;
     private StackPanel? _topBarButtonsHost;
     private StackPanel? _topBarActionButtonsHost;
     private TextBlock? _titleText;
@@ -1786,6 +1791,8 @@ public sealed partial class PaperWindow : Window
             _newNoteButton.FontSize = AppTypography.Scale(13);
             _newNoteButton.Content = CreateTopBarNewNoteIcon(_newNoteButton);
         }
+        if (_addTabButton?.Content is TextBlock addTabGlyph)
+            addTabGlyph.FontSize = AppTypography.Scale(16);
 
         RefreshPaperIconButton();
         if (_moreActionsButton != null)
@@ -2271,7 +2278,9 @@ public sealed partial class PaperWindow : Window
         titleHost.CornerRadius = new CornerRadius(Theme.IsPixelSkin ? 0 : RadiusControl);
         titleHost.SetResourceReference(Border.BorderBrushProperty, "TitleBarDividerBrushKey");
 
-        var titleEditLayer = new Grid
+        if (_paper.Tabs.Count > 1)
+            _tabHeadersHost = new StackPanel { Orientation = Orientation.Horizontal };
+        var titleEditLayer = _titleEditLayer = new Grid
         {
             MinWidth = 30,
             MaxWidth = 76,
@@ -2338,6 +2347,7 @@ public sealed partial class PaperWindow : Window
         titleHost.MouseLeave += (_, _) => titleHost.Background = Brushes.Transparent;
         titleHost.MouseLeftButtonDown += (_, e) =>
         {
+            if (_tabHeadersHost != null) return;
             if (_suppressTitleEditFromCurrentClick)
             {
                 _suppressTitleEditFromCurrentClick = false;
@@ -2356,6 +2366,7 @@ public sealed partial class PaperWindow : Window
 
         Grid.SetColumn(titleHost, 1);
         titleArea.Children.Add(titleHost);
+        InitializeTabStrip();
 
         RefreshPaperTitle(invalidatePreview: false);
 
@@ -2394,15 +2405,12 @@ public sealed partial class PaperWindow : Window
         ConfigureWindowBindingButton(windowBindingButton);
         actionButtons.Children.Add(windowBindingButton);
 
-        if (_paper.Type == PaperTypes.Note)
-        {
-            _openMarkdownButton = IconButton(ExternalOpenButtonLabel(_controller.State.ExternalMarkdownExtension), OpenMarkdownEditorToolTip());
-            _openMarkdownButton.FontFamily = AppTypography.UiFontFamily;
-            _openMarkdownButton.FontSize = AppTypography.Scale(10.5);
-            _openMarkdownButton.Padding = new Thickness(0, AppTypography.Scale(1.4), 0, 0);
-            _openMarkdownButton.Click += (_, _) => OpenMarkdownInDefaultEditor();
-            actionButtons.Children.Add(_openMarkdownButton);
-        }
+        _openMarkdownButton = IconButton(ExternalOpenButtonLabel(_controller.State.ExternalMarkdownExtension), OpenMarkdownEditorToolTip());
+        _openMarkdownButton.FontFamily = AppTypography.UiFontFamily;
+        _openMarkdownButton.FontSize = AppTypography.Scale(10.5);
+        _openMarkdownButton.Padding = new Thickness(0, AppTypography.Scale(1.4), 0, 0);
+        _openMarkdownButton.Click += (_, _) => OpenMarkdownInDefaultEditor();
+        actionButtons.Children.Add(_openMarkdownButton);
 
         _moreActionsButton = IconButton("", Strings.Get("MenuPaperActions"));
         System.Windows.Automation.AutomationProperties.SetName(_moreActionsButton, Strings.Get("MenuPaperActions"));
@@ -2479,7 +2487,9 @@ public sealed partial class PaperWindow : Window
                 _topBarTitleHost.Margin.Left + _topBarTitleHost.Margin.Right;
             var fixedWidth = TopBarOuterWidth(_paperIconButton) +
                 TopBarOuterWidth(_moreActionsButton) +
-                TopBarOuterWidth(_closeButton) + TopBarCollisionGap;
+                TopBarOuterWidth(_closeButton) + TopBarCollisionGap +
+                (PaperTabs.CanAdd(_paper) && _addTabButton != null
+                    ? TopBarOuterWidth(_addTabButton) : 0);
             var remaining = Math.Max(0, availableWidth - fixedWidth - titleMinWidth);
 
             // Built-in user shortcuts are atomic. Saved order affects placement,
@@ -2544,9 +2554,10 @@ public sealed partial class PaperWindow : Window
 
     private void BuildBody()
     {
-        UIElement body = _paper.Type == PaperTypes.Note
+        var body = _paper.Type == PaperTypes.Note
             ? CreateAndAttachInitialPaperBody()
             : BuildTodoBody();
+        _activeBodyElement = body;
         Grid.SetRow(body, 1);
         _shell.Children.Add(body);
 
@@ -2680,6 +2691,7 @@ public sealed partial class PaperWindow : Window
 
         RefreshCapsuleLabel(invalidatePreview);
         RefreshPaperContextMenus();
+        if ((_tabHeadersHost != null || _paper.Tabs.Count > 1) && !_isEditingTitle) RefreshTabStrip();
     }
 
     private void BeginTitleEdit()

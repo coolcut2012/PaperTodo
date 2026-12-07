@@ -274,6 +274,15 @@ Error: {0}</value>
   <data name="MenuNewTodoPaper" xml:space="preserve">
     <value>+ Todo paper</value>
   </data>
+  <data name="ToolTipAddTab" xml:space="preserve">
+    <value>New tab</value>
+  </data>
+  <data name="MenuNewTodoTab" xml:space="preserve">
+    <value>New todo tab</value>
+  </data>
+  <data name="MenuNewNoteTab" xml:space="preserve">
+    <value>New note tab</value>
+  </data>
   <data name="MenuQuote" xml:space="preserve">
     <value>Quote</value>
   </data>

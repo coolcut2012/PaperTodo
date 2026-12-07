@@ -70,7 +70,8 @@ public sealed partial class AppController
         {
             if (!State.ExperimentalTodoReminders || !TodoReminderPolicy.IsPending(notice.Item) ||
                 notice.Item.ReminderAt != notice.DueAt ||
-                !State.Papers.Contains(notice.Paper) || !notice.Paper.Items.Contains(notice.Item))
+                !State.Papers.Contains(notice.Paper) ||
+                !notice.Paper.Tabs.Any(tab => tab.Items.Contains(notice.Item)))
                 _advanceReminderNotices.Remove(notice.Item);
         }
     }
@@ -80,9 +81,10 @@ public sealed partial class AppController
     private DateTimeOffset NextReminderWake(DateTimeOffset now, bool includeOverdue)
     {
         var next = DateTimeOffset.MaxValue;
-        foreach (var paper in State.Papers.Where(p => p.Type == PaperTypes.Todo))
+        foreach (var paper in State.Papers.Where(p => p.Tabs.Any(tab => tab.Type == PaperTypes.Todo)))
         {
-            foreach (var item in paper.Items.Where(TodoReminderPolicy.IsPending))
+            foreach (var item in paper.Tabs.Where(tab => tab.Type == PaperTypes.Todo)
+                         .SelectMany(tab => tab.Items.Where(TodoReminderPolicy.IsPending)))
             {
                 var dueAt = item.ReminderAt!.Value;
                 if (dueAt <= now)
@@ -143,9 +145,10 @@ public sealed partial class AppController
 
         var operationId = Guid.NewGuid();
         var events = new List<PaperTodo.Plugin.TodoReminderUpcomingEvent>();
-        foreach (var paper in State.Papers.Where(p => p.Type == PaperTypes.Todo))
+        foreach (var paper in State.Papers.Where(p => p.Tabs.Any(tab => tab.Type == PaperTypes.Todo)))
         {
-            foreach (var item in paper.Items.Where(TodoReminderPolicy.IsPending))
+            foreach (var item in paper.Tabs.Where(tab => tab.Type == PaperTypes.Todo)
+                         .SelectMany(tab => tab.Items.Where(TodoReminderPolicy.IsPending)))
             {
                 var dueAt = item.ReminderAt!.Value;
                 if (dueAt <= now || dueAt > now + ReminderAdvanceNotice ||
@@ -245,8 +248,9 @@ public sealed partial class AppController
         }
 
         var due = State.Papers
-            .Where(paper => paper.Type == PaperTypes.Todo)
-            .SelectMany(paper => paper.Items
+            .SelectMany(paper => paper.Tabs
+                .Where(tab => tab.Type == PaperTypes.Todo)
+                .SelectMany(tab => tab.Items)
                 .Where(item => TodoReminderPolicy.IsDue(item, now))
                 .Select(item => (Paper: paper, Item: item)))
             .ToList();
@@ -375,6 +379,8 @@ public sealed partial class AppController
         ShowPaper(paper, activate: false);
         if (_windows.TryGetValue(paper.Id, out var window))
         {
+            var tab = paper.Tabs.FirstOrDefault(candidate => candidate.Items.Contains(item));
+            if (tab != null) window.ActivateTab(tab.Id);
             window.PulseTodoReminderSurface();
             window.OpenTodoReminderItem(item.Id);
         }

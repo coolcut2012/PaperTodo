@@ -87,6 +87,8 @@ internal static partial class Program
         File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "data.json"), value.ToJsonString());
     private static JsonNode LivePaper(JsonObject document, string id) =>
         document["papers"]!.AsArray().Single(p => Str(p!["id"]) == id)!;
+    private static JsonObject LiveBody(JsonObject document, string id) =>
+        ActiveBody(LivePaper(document, id).AsObject());
 
     private static async Task LiveChecks()
     {
@@ -116,10 +118,10 @@ internal static partial class Program
             using var observer = new PaperBodyPluginHostApi(controller, controller.PaperCommands, null, "fixture.observer", PaperTodoPermissionNames.All, () => true, () => true);
             var observed = new List<PaperTodoEvent>();
             using var subscription = observer.Subscribe(new() { ExcludeOwnOperations = false }, observed.Add);
-            LivePaper(original, "note-a")["content"] = "external body";
-            LivePaper(original, "note-a")["title"] = "external title";
+            LiveBody(original, "note-a")["content"] = "external body";
+            LiveBody(original, "note-a")["title"] = "external title";
             LivePaper(original, "note-a")["x"] = 180;
-            LivePaper(original, "todo")["items"]![0]!["text"] = "external todo";
+            LiveBody(original, "todo")["items"]![0]!["text"] = "external todo";
             original["papers"]!.AsArray().Add(new JsonObject { ["id"] = "added", ["type"] = "note", ["content"] = "new paper", ["x"] = 250, ["y"] = 350 });
             WriteLive(original);
             static void ExpectImportDenied(Action call)
@@ -160,12 +162,12 @@ internal static partial class Program
 
             controller.SaveNow(sync: true);
             var externalFile = ReadLive();
-            LivePaper(externalFile, "note-a")["title"] = "watch";
+            LiveBody(externalFile, "note-a")["title"] = "watch";
             WriteLive(externalFile);
             await Task.Delay(400);
             Require(controller.State.Papers.Single(p => p.Id == "note-a").Title != "watch",
                 "data.json was imported without an explicit request");
-            Require(Str(LivePaper(ReadLive(), "note-a")["title"]) == "watch",
+            Require(Str(LiveBody(ReadLive(), "note-a")["title"]) == "watch",
                 "idle host unexpectedly overwrote the external edit");
             Require(native.ReloadData().Applied, "explicit Native import rejected");
             await Until(() => !controller.IsDataReloading, "explicit import");
@@ -174,7 +176,7 @@ internal static partial class Program
             Console.WriteLine("PASS no implicit file watching; explicit request updates existing windows");
 
             controller.SaveNow(sync: true);
-            var web = ReadLive(); LivePaper(web, "note-a")["title"] = "web title"; WriteLive(web);
+            var web = ReadLive(); LiveBody(web, "note-a")["title"] = "web title"; WriteLive(web);
             var webResult = (DataReloadResult)WebPluginWorkspaceRequests.Execute(native, "data.reload", JsonSerializer.SerializeToElement(new { }))!;
             Require(webResult.Applied, "Web bridge failed");
             await Until(() => !controller.IsDataReloading, "Web reload");
@@ -196,7 +198,7 @@ internal static partial class Program
             controller.SaveNow(sync: true);
             var mergedDisk = ReadLive();
             var mergedDiskBaseline = mergedDisk.ToJsonString();
-            LivePaper(mergedDisk, "note-b")["content"] = "external independent change";
+            LiveBody(mergedDisk, "note-b")["content"] = "external independent change";
             WriteLive(mergedDisk);
             var localPaper = controller.State.Papers.Single(p => p.Id == "note-b");
             localPaper.Title = "LOCAL";
@@ -219,7 +221,7 @@ internal static partial class Program
             editorB.Text = "local conflicting body";
             var conflicting = ReadLive();
             var conflictingBaseline = conflicting.ToJsonString();
-            LivePaper(conflicting, "note-b")["content"] = "external conflicting body";
+            LiveBody(conflicting, "note-b")["content"] = "external conflicting body";
             WriteLive(conflicting);
             var driver = AppController.ConflictDialogDriver;
             var dialogueCalls = 0;
@@ -238,7 +240,7 @@ internal static partial class Program
                 }
                 catch (McpApiException ex) when (ex.Code == "settings_busy") { }
                 Require(controller.State.EnableAnimations == animations &&
-                    Str(LivePaper(ReadLive(), "note-b")["content"]) == "external conflicting body",
+                    Str(LiveBody(ReadLive(), "note-b")["content"]) == "external conflicting body",
                     "a rejected settings change modified the running setting or disk contents");
                 return bucket is PaperBucket
                     ? PaperConflictChoice.KeepExternal
@@ -297,7 +299,7 @@ internal static partial class Program
                     conflictWindow.CloseForReal();
                     windows.Remove(conflictId);
                     controller.State.Papers.Remove(conflictPaper);
-                    LivePaper(conflictDisk, conflictId)["content"] = "external restored body";
+                    LiveBody(conflictDisk, conflictId)["content"] = "external restored body";
                 }
                 WriteLive(conflictDisk);
                 var oldDriver = AppController.ConflictDialogDriver;
@@ -367,7 +369,7 @@ internal static partial class Program
                 controller.SaveNow(sync: true);
                 var runtimeEdit = ReadLive();
                 var runtimeBaseline = runtimeEdit.ToJsonString();
-                LivePaper(runtimeEdit, "note-a")["title"] = "RUN"; WriteLive(runtimeEdit);
+                LiveBody(runtimeEdit, "note-a")["title"] = "RUN"; WriteLive(runtimeEdit);
                 using (var deniedRuntime = new PaperPluginRuntimeWorkspaceApi(controller, "fixture.runtime.denied", [], () => true))
                     ExpectImportDenied(() => deniedRuntime.MergeData(runtimeBaseline));
                 Require((await Task.Run(() => runtime.MergeData(runtimeBaseline))).Outcome == "pending",

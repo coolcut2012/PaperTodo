@@ -134,6 +134,12 @@ The top bar contains fixed window controls and configurable built-in shortcuts:
 | **New Note / New Todo** | Built-in shortcut | Create another paper |
 | **Open externally** | Built-in shortcut | Temporarily export a built-in Markdown note and open it in an external app; see [4.4](#44-opening-in-an-external-editor) |
 
+#### Tabs Within a Paper
+
+Built-in todo and note papers can show multiple tabs in the top bar. Every paper starts with one tab, and the existing content of a paper from an older version automatically becomes its first tab. Click **＋** beside the original paper title and choose **New todo tab** or **New note tab**; the new tab becomes active immediately. Each tab has its own title and either its own todo list or Markdown body. Click a tab to switch to it, or click the active tab to rename it; press <kbd>Enter</kbd> or move focus away to save, and press <kbd>Esc</kbd> to cancel.
+
+Tabs share the paper's window, position, collapsed/visible state, and Paper ID. They do not expand the workspace or open another window. Third-party plugin bodies remain single-page papers and do not gain an Add Tab button. You may name an ordinary Markdown tab “Password,” but this **is not a password-management feature**: it adds no encryption, content masking, password unlock, or other security protection.
+
 In "Settings → General → Top-bar shortcuts", drag built-in shortcuts to reorder them or move them between **Show in title bar** and **Show in menu**. Todo and note papers share one layout, and actions that do not apply to the current paper are omitted. Each row has a Hide checkbox that removes its shortcut from title bars, overflow and paper/capsule context menus while preserving its position and keeping the feature enabled.
 
 New installations pin **Drag to Associate**, **Switch Workspace**, **New Note**, and **New Todo** to the top bar. Upgrades keep existing shortcut choices. When the top bar is too narrow, pinned built-in shortcuts move into the `···` menu together. You can hold and drag the association item directly out of the menu as well. Plugins may also add top-bar buttons (such as Codex's `>_`).
@@ -157,22 +163,22 @@ New installations pin **Drag to Associate**, **Switch Workspace**, **New Note**,
 
 Press <kbd>Ctrl</kbd> + <kbd>F</kbd> in a todo or note paper and enter the text to find.
 
-- Search covers all todos and built-in Markdown notes in the **current workspace**, showing separate **current-paper** and **global** match counts. Switch workspaces first to search another workspace.
+- Search covers every built-in todo and Markdown tab on all papers in the **current workspace**, showing separate **current-paper** and **global** match counts. Switch workspaces first to search another workspace. Third-party plugin bodies are not searched.
 - Press <kbd>Enter</kbd> for the next match, <kbd>Shift</kbd> + <kbd>Enter</kbd> for the previous match, or use the search bar's arrow buttons.
-- Matches on other papers are located and highlighted automatically, expanding a matching paper if it is currently collapsed into a capsule.
+- A match on another paper, or on another tab of the same paper, activates the target tab, locates the match, and highlights it automatically. A matching paper expands if it is currently collapsed into a capsule.
 - Drag the search bar if it covers content; close it when finished.
 
 ### 2.6 Exporting Todos and Notes
 
-Open the `···` menu (or paper context menu) on a todo paper or built-in Markdown note, choose **Export**, then **Current**, **All notes**, **All todos**, or **All notes and todos**, and select Markdown or HTML in the save dialog:
+Open the target tab, then open its `···` menu (or paper context menu), choose **Export**, then **Current**, **All notes**, **All todos**, or **All notes and todos**, and select Markdown or HTML in the save dialog:
 
 | Export Option | Saved Content |
 | :--- | :--- |
-| Current → Markdown | An `.md` file, plus a `*-images` folder when the note has images (keep the folder when sharing) |
-| Current → HTML | An `.html` file with note images embedded, viewable in a browser |
-| All notes → Markdown / HTML | A ZIP archive containing all built-in Markdown notes in the **current workspace** |
-| All todos → Markdown / HTML | A ZIP archive containing all todo papers in the **current workspace** |
-| All notes and todos → Markdown / HTML | A ZIP archive containing all built-in Markdown notes and todo papers in the **current workspace** |
+| Current → Markdown | An `.md` file for the **active tab**, plus a `*-images` folder when the note has images (keep the folder when sharing) |
+| Current → HTML | An `.html` file for the **active tab**, with note images embedded and viewable in a browser |
+| All notes → Markdown / HTML | A ZIP archive containing every built-in Markdown tab on all papers in the **current workspace** |
+| All todos → Markdown / HTML | A ZIP archive containing every built-in todo tab on all papers in the **current workspace** |
+| All notes and todos → Markdown / HTML | A ZIP archive containing every built-in Markdown and todo tab on all papers in the **current workspace** |
 
 Todo exports preserve item order, completion states, and multiline text while omitting empty placeholder rows. Plugin bodies are excluded. You can keep editing during export or select **Cancel** in the progress window. Workspace switching becomes available again when all exports finish or cancel. The completion summary reports any missing images, which appear as text placeholders in the exported file.
 
@@ -591,6 +597,8 @@ Enable workspaces in "Settings → Spaces & Data". By default only the **Main wo
 #### Local MCP interface
 
 In "Settings → Spaces & Data → Local MCP interface", enable MCP and grant the write or delete permissions you need. Copy the JSON config or AI Skill prompt into your MCP client. The client runs `PaperTodo.exe --mcp` to operate on papers, todos, notes, and settings in the **current workspace** as authorized. Grant only trusted clients the permissions they need.
+
+For a paper with multiple tabs, existing MCP and plugin Paper/Todo/Note APIs still use the original Paper ID to read and modify its **active tab**; they do not automatically process every tab. Switch the active tab in the interface before targeting another page. The Paper ID is unchanged, and the old APIs do not gain a tab-addressing parameter.
 
 #### Reloading or Merging Externally Edited Data
 

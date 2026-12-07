@@ -11,11 +11,16 @@ internal readonly record struct PaperFindMatch(string? TodoItemId, int Offset, i
 
 internal readonly record struct GlobalFindMatch(
     string PaperId,
-    PaperFindMatch Match);
+    PaperFindMatch Match,
+    string? TabId = null);
 
 public sealed partial class AppController
 {
-    internal readonly record struct PaperFindSource(string PaperId, string? TodoItemId, string Text);
+    internal readonly record struct PaperFindSource(
+        string PaperId,
+        string? TodoItemId,
+        string Text,
+        string? TabId = null);
 
     private IReadOnlyList<PaperFindSource> _lastFindSources = [];
     private string? _lastFindQuery;
@@ -59,7 +64,10 @@ public sealed partial class AppController
                 break;
             }
 
-            destination.Add(new GlobalFindMatch(source.PaperId, new PaperFindMatch(source.TodoItemId, offset, query.Length)));
+            destination.Add(new GlobalFindMatch(
+                source.PaperId,
+                new PaperFindMatch(source.TodoItemId, offset, query.Length),
+                source.TabId));
             searchFrom = offset + query.Length;
         }
     }
@@ -77,42 +85,49 @@ public sealed partial class AppController
         var sources = new List<PaperFindSource>();
         foreach (var paper in State.Papers)
         {
-            if (!IsBuiltInFindPaper(paper))
+            foreach (var tab in paper.Tabs)
             {
-                continue;
-            }
+                if (!IsBuiltInFindTab(tab)) continue;
 
-            if (paper.Type == PaperTypes.Todo)
-            {
-                foreach (var item in paper.Items.OrderBy(item => item.Order))
+                if (tab.Type == PaperTypes.Todo)
                 {
-                    sources.Add(CreateBuiltInFindSource(paper, item.Id, item.Text));
+                    foreach (var item in tab.Items.OrderBy(item => item.Order))
+                    {
+                        sources.Add(CreateBuiltInFindSource(paper, tab, item.Id, item.Text));
+                    }
                 }
-            }
-            else
-            {
-                sources.Add(CreateBuiltInFindSource(paper, null, paper.Content));
+                else
+                {
+                    sources.Add(CreateBuiltInFindSource(paper, tab, null, tab.Content));
+                }
             }
         }
         return sources;
     }
 
-    private PaperFindSource CreateBuiltInFindSource(PaperData paper, string? todoItemId, string? text)
+    private PaperFindSource CreateBuiltInFindSource(
+        PaperData paper,
+        PaperTabData tab,
+        string? todoItemId,
+        string? text)
     {
-        if (_windows.TryGetValue(paper.Id, out var window) &&
+        if (string.Equals(paper.ActiveTab.Id, tab.Id, StringComparison.Ordinal) &&
+            _windows.TryGetValue(paper.Id, out var window) &&
             !window.IsClosed &&
-            window.TryGetBuiltInFindText(todoItemId, out var liveText))
+            window.TryGetBuiltInFindText(todoItemId, out var liveText, tab.Id))
         {
             text = liveText;
         }
-        return new PaperFindSource(paper.Id, todoItemId, text ?? string.Empty);
+        return new PaperFindSource(paper.Id, todoItemId, text ?? string.Empty, tab.Id);
     }
 
-    internal PaperWindow? OpenBuiltInFindTarget(string paperId)
+    internal PaperWindow? OpenBuiltInFindTarget(string paperId, string? tabId = null)
     {
         var paper = State.Papers.FirstOrDefault(candidate =>
             string.Equals(candidate.Id, paperId, StringComparison.Ordinal));
-        if (paper == null || !IsBuiltInFindPaper(paper))
+        if (paper == null || !IsBuiltInFindPaper(paper)) return null;
+        if (tabId != null && !paper.Tabs.Any(tab =>
+                string.Equals(tab.Id, tabId, StringComparison.Ordinal) && IsBuiltInFindTab(tab)))
         {
             return null;
         }
@@ -136,6 +151,7 @@ public sealed partial class AppController
                 RestoreExistingPaperWindowSurface(paper, window);
             }
 
+            if (tabId != null && !window.ActivateTab(tabId)) return null;
             ForceWindowToFront(window);
             RefreshTrayMenu();
             MarkDirty();
@@ -154,12 +170,16 @@ public sealed partial class AppController
             return null;
         }
 
+        if (tabId != null && !window.ActivateTab(tabId)) return null;
         ForceWindowToFront(window);
         return window;
     }
 
     private static bool IsBuiltInFindPaper(PaperData paper) =>
-        paper.Type == PaperTypes.Todo ||
-        (paper.Type == PaperTypes.Note &&
-         PaperWindow.NormalizeBodyProviderId(paper.BodyProviderId) == PaperBodyProviderIds.Markdown);
+        paper.Tabs.Any(IsBuiltInFindTab);
+
+    private static bool IsBuiltInFindTab(PaperTabData tab) =>
+        tab.Type == PaperTypes.Todo ||
+        (tab.Type == PaperTypes.Note &&
+         PaperWindow.NormalizeBodyProviderId(tab.BodyProviderId) == PaperBodyProviderIds.Markdown);
 }

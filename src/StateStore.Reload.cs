@@ -85,9 +85,29 @@ public sealed partial class StateStore
                 text.Length - MarkdownImageReferences.TrailingAnchorDelimiterLength(text) >
                     PaperWindow.NoteTextMaxLength)
                 throw new JsonException("Note content exceeds the editor length limit.");
-            if (node["items"] is JsonArray items) ValidateIdentities(items, "items");
-            else if (node!.AsObject().ContainsKey("items")) throw new JsonException("items must be an array.");
+            ValidatePaperBodyProperties(node!);
+            if (node["tabs"] is JsonArray tabs)
+            {
+                ValidateIdentities(tabs, "tabs");
+                var tabIds = tabs.Select(tab => tab!["id"]!.GetValue<string>())
+                    .ToHashSet(StringComparer.Ordinal);
+                if (node["activeTabId"] is not JsonValue active ||
+                    !active.TryGetValue<string>(out var activeTabId) ||
+                    !tabIds.Contains(activeTabId))
+                    throw new JsonException("activeTabId must identify an existing tab.");
+                foreach (var tab in tabs) ValidatePaperBodyProperties(tab!);
+            }
+            else if (node.AsObject().ContainsKey("tabs"))
+            {
+                throw new JsonException("tabs must be an array.");
+            }
         }
+    }
+
+    private static void ValidatePaperBodyProperties(JsonNode paper)
+    {
+        if (paper["items"] is JsonArray items) ValidateIdentities(items, "items");
+        else if (paper.AsObject().ContainsKey("items")) throw new JsonException("items must be an array.");
     }
 
     private static void ValidateProperties(JsonNode? node)

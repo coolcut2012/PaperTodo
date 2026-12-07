@@ -107,7 +107,7 @@ internal static partial class Program
             var second = scope.Read();
             first["futureExtension"] = "revision-one";
             second["futureExtension"] = "revision-two";
-            second["papers"]![0]!["content"] = "tie winner";
+            ActiveBody(second, 0)["content"] = "tie winner";
             File.Delete(scope.Store.FilePath);
             File.WriteAllText(scope.Store.FilePath + ".tmp", first.ToJsonString());
             File.WriteAllText(scope.Store.BackupPath + ".tmp", second.ToJsonString());
@@ -125,7 +125,7 @@ internal static partial class Program
     {
         using var s = new Scope();
         var external = s.Read();
-        external["papers"]![0]!["content"] = "external version";
+        ActiveBody(external, 0)["content"] = "external version";
         external["theme"] = "dark";
         s.Write(external);
         Require(s.Memory.Theme != "dark", "disk edits mutated the live model");
@@ -172,11 +172,11 @@ internal static partial class Program
         using var s = new Scope();
         s.Memory.Papers[0].Content = "retained local";
         var external = s.Read();
-        external["papers"]![0]!["content"] = "first external";
+        ActiveBody(external, 0)["content"] = "first external";
         s.Write(external);
         var preview = s.Store.PreviewExternalMerge(s.Memory, 2, s.BaselineJson);
         Require(preview.State != null, "merge preview did not start");
-        external["papers"]![0]!["content"] = "changed during review";
+        ActiveBody(external, 0)["content"] = "changed during review";
         s.Write(external);
         var bytes = File.ReadAllBytes(s.Store.FilePath);
         Throws<ExternalDocumentChangedException>(() => s.Store.CommitExternalMerge(
@@ -201,7 +201,7 @@ internal static partial class Program
     {
         using var s = new Scope();
         var later = s.Read();
-        later["papers"]![0]!["content"] = "arrived after temp flush";
+        ActiveBody(later, 0)["content"] = "arrived after temp flush";
         var writer = new DurableAtomicFileWriter((stage, target) =>
         {
             if (target == s.Store.FilePath && stage == DurableAtomicWriteStage.AfterFlush) s.Write(later);
@@ -260,7 +260,7 @@ internal static partial class Program
             new byte[] { 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255 }, 8);
         var id = images.ImportBitmapSource("note-a", bitmap).Id;
         s.Memory.Papers[0].Content = "local-only\n" + MarkdownImageReferences.CreateReference(id);
-        var disk = s.Read(); disk["papers"]![0]!["content"] = "external without image"; s.Write(disk);
+        var disk = s.Read(); ActiveBody(disk, 0)["content"] = "external without image"; s.Write(disk);
         var preview = s.Store.PreviewExternalMerge(s.Memory, 2, s.BaselineJson);
         var files = s.Store.CommitExternalMerge(ResolvePreview(preview, ConflictChoice.KeepExternal),
             preview.ObservedDiskJson!, 2);
@@ -283,7 +283,7 @@ internal static partial class Program
                 throw new IOException("injected archive flush failure");
         }));
         var memory = store.Load(); memory.Papers[0].Content = "local recovery value";
-        var disk = s.Read(); disk["papers"]![0]!["content"] = "external recovery value"; s.Write(disk);
+        var disk = s.Read(); ActiveBody(disk, 0)["content"] = "external recovery value"; s.Write(disk);
         var bytes = File.ReadAllBytes(store.FilePath);
         var preview = store.PreviewExternalMerge(memory, 2, s.BaselineJson);
         Throws<IOException>(() => store.CommitExternalMerge(ResolvePreview(preview), preview.ObservedDiskJson!, 2));
@@ -309,7 +309,7 @@ internal static partial class Program
         var memory = store.Load();
         memory.Papers[0].Content = "committed local selection";
         var external = scope.Read();
-        external["papers"]![0]!["content"] = "rejected incoming selection";
+        ActiveBody(external, 0)["content"] = "rejected incoming selection";
         scope.Write(external);
         var preview = store.PreviewExternalMerge(memory, 2, scope.BaselineJson);
         Require(preview.State != null && preview.Conflicts is { Count: 1 },

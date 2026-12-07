@@ -67,7 +67,7 @@ internal static partial class Program
 
             // A real external edit must still be rejected while recovery is pending.
             var external = J(committedJson);
-            external["papers"]![0]!["content"] = "external repair after commit";
+            ActiveBody(external, 0)["content"] = "external repair after commit";
             var externalJson = external.ToJsonString();
             File.WriteAllText(store.FilePath, externalJson);
             Throws<IOException>(() => store.SaveJsonSync(committedJson, 11));
@@ -141,7 +141,7 @@ internal static partial class Program
             Throws<IOException>(() => store.SaveJsonSync(pendingJson, 12));
 
             var external = J(pendingJson);
-            external["papers"]![0]!["content"] = "explicitly accepted repaired primary";
+            ActiveBody(external, 0)["content"] = "explicitly accepted repaired primary";
             var externalJson = external.ToJsonString();
             File.WriteAllText(store.FilePath, externalJson);
             var accepted = store.ReloadExternalState(13);

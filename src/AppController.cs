@@ -908,7 +908,7 @@ public sealed partial class AppController : IDisposable
                 continue;
             }
 
-            foreach (var item in sourcePaper.Items)
+            foreach (var item in sourcePaper.Tabs.SelectMany(tab => tab.Items))
             {
                 if (string.Equals(item.LinkedPaperId, paperId, StringComparison.Ordinal))
                 {
@@ -921,9 +921,9 @@ public sealed partial class AppController : IDisposable
     }
 
     internal IReadOnlyList<PaperData> GetPaperLinkTargets(PaperData paper) =>
-        State.Papers.Where(source => source.Type == PaperTypes.Todo &&
-            source.Items.Any(item => string.Equals(
-                item.LinkedPaperId, paper.Id, StringComparison.Ordinal)))
+        State.Papers.Where(source => source.Tabs.Any(tab => tab.Type == PaperTypes.Todo &&
+            tab.Items.Any(item => string.Equals(
+                item.LinkedPaperId, paper.Id, StringComparison.Ordinal))))
             .ToArray();
 
     internal void UnlinkPaperFromTodos(PaperData paper)
@@ -2092,8 +2092,9 @@ public sealed partial class AppController : IDisposable
     {
         var papers = State.Papers;
         var index = papers.IndexOf(paper);
-        var links = papers.Where(other => other != paper && other.Type == PaperTypes.Todo)
-            .SelectMany(other => other.Items.Where(item => item.LinkedPaperId == paper.Id)
+        var links = papers.Where(other => other != paper)
+            .SelectMany(other => other.Tabs
+                .SelectMany(tab => tab.Items.Where(item => item.LinkedPaperId == paper.Id))
                 .Select(item => (PaperId: other.Id, Item: item))).ToArray();
         papers.RemoveAt(index);
         PaperData? replacement = null;

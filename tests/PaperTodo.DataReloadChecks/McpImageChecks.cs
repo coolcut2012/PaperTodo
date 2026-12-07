@@ -191,7 +191,7 @@ internal static partial class Program
 
                 // Normal persistence recovers without requiring the MCP caller to retry.
                 controller.SaveNow(sync: true);
-                Require(Str(LivePaper(ReadLive(), note.Id)["content"]) == originalContent,
+                Require(Str(LiveBody(ReadLive(), note.Id)["content"]) == originalContent,
                     "The next normal save did not reconcile the restored in-memory note.");
                 Require(controller.ImageStore.TryReadOwnedImage(
                             note.Id, retainedId, 16 * 1024 * 1024,

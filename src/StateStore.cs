@@ -328,7 +328,8 @@ public sealed partial class StateStore
                 return false;
             }
 
-            foreach (var imageId in MarkdownImageReferences.CollectImageIds(paper.Content))
+            foreach (var content in paper.Tabs.Select(tab => tab.Content))
+            foreach (var imageId in MarkdownImageReferences.CollectImageIds(content))
             {
                 imageIds.Add(imageId);
             }
@@ -525,16 +526,13 @@ public sealed partial class StateStore
 
         foreach (var paper in state.Papers)
         {
-            paper.Items ??= new List<PaperItem>();
-            RemoveNullEntriesInPlace(paper.Items);
-
-            paper.Content ??= "";
+            foreach (var tab in paper.Tabs)
+            {
+                tab.Content ??= "";
+                if (!IsFinite(tab.TextZoom)) tab.TextZoom = 1.0;
+            }
             paper.X = NormalizeCoordinate(paper.X, 120);
             paper.Y = NormalizeCoordinate(paper.Y, 120);
-            if (!IsFinite(paper.TextZoom))
-            {
-                paper.TextZoom = 1.0;
-            }
 
             var defaultWidth = paper.Type == PaperTypes.Note
                 ? PaperLayoutDefaults.NoteDefaultWidth
@@ -564,7 +562,7 @@ public sealed partial class StateStore
                 paper.DeepCapsuleExpandedDpiScale = null;
             }
 
-            foreach (var item in paper.Items)
+            foreach (var item in paper.Tabs.SelectMany(tab => tab.Items))
             {
                 item.Text ??= "";
             }
@@ -743,28 +741,17 @@ public sealed partial class StateStore
                 paper.Id = NewUniqueId(usedPaperIds);
             }
 
-            if (paper.Type != PaperTypes.Note && paper.Type != PaperTypes.Todo)
+            RemoveNullEntriesInPlace(paper.Tabs);
+            var usedTabIds = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var tab in paper.Tabs)
             {
-                paper.Type = PaperTypes.Todo;
+                if (string.IsNullOrWhiteSpace(tab.Id) || !usedTabIds.Add(tab.Id))
+                {
+                    tab.Id = NewUniqueId(usedTabIds);
+                }
+                NormalizePaperTab(tab);
             }
-
-            paper.BodyProviderId = paper.Type == PaperTypes.Note
-                ? NormalizeBodyProviderId(paper.BodyProviderId)
-                : PaperBodyProviderIds.Markdown;
-            // Plugin state is opaque persisted data. Validate it only when that provider starts;
-            // load normalization must never replace recoverable bytes with an empty state.
-            paper.BodyCapsuleText ??= "";
-            if (paper.BodyCapsuleText.Length > 120)
-            {
-                paper.BodyCapsuleText = paper.BodyCapsuleText[..120];
-            }
-            if (string.Equals(
-                    paper.BodyProviderId,
-                    PaperBodyProviderIds.Markdown,
-                    StringComparison.Ordinal))
-            {
-                paper.BodyCapsuleText = "";
-            }
+            paper.ActiveTabId = paper.ActiveTab.Id;
 
             // Per-paper queue identity. Migration: a capsule with no explicit side inherits the
             // legacy single global anchor, so existing docked capsules keep their current edge /
@@ -780,14 +767,8 @@ public sealed partial class StateStore
             paper.CapsuleQueueId = EdgeCapsuleQueueIds.Normalize(paper.CapsuleQueueId);
             NormalizeDeepCapsuleExpandedGeometry(paper);
 
-            paper.Title = PaperTitles.CleanCustomTitle(paper.Title);
             paper.X = NormalizeCoordinate(paper.X, 120);
             paper.Y = NormalizeCoordinate(paper.Y, 120);
-            if (double.IsNaN(paper.TextZoom) || double.IsInfinity(paper.TextZoom) || paper.TextZoom <= 0)
-            {
-                paper.TextZoom = 1.0;
-            }
-            paper.TextZoom = Math.Clamp(Math.Round(paper.TextZoom, 1), 0.5, 1.5);
 
             paper.Width = NormalizePaperDimension(
                 paper.Width,
@@ -798,34 +779,68 @@ public sealed partial class StateStore
                 paper.Type == PaperTypes.Note ? PaperLayoutDefaults.NoteDefaultHeight : PaperLayoutDefaults.TodoDefaultHeight,
                 PaperLayoutDefaults.MinHeight);
 
-            paper.Items ??= new List<PaperItem>();
-            RemoveNullEntriesInPlace(paper.Items);
-            paper.Content ??= "";
+            foreach (var tab in paper.Tabs)
+            {
+                tab.Items ??= new List<PaperItem>();
+                RemoveNullEntriesInPlace(tab.Items);
+                tab.Content ??= "";
+            }
             if (!state.UseCapsuleMode)
             {
                 paper.IsCollapsed = false;
             }
 
-            var usedItemIds = new HashSet<string>(StringComparer.Ordinal);
-            for (var i = 0; i < paper.Items.Count; i++)
-            {
-                var item = paper.Items[i];
-                if (string.IsNullOrWhiteSpace(item.Id) || !usedItemIds.Add(item.Id))
-                {
-                    item.Id = NewUniqueId(usedItemIds);
-                }
+        }
+    }
 
-                item.Order = i;
-                item.Text ??= "";
-                if (item.Done)
-                {
-                    item.ReminderAt = null;
-                    item.ReminderTriggered = false;
-                }
-                else if (!item.ReminderAt.HasValue)
-                {
-                    item.ReminderTriggered = false;
-                }
+    private static void NormalizePaperTab(PaperTabData tab)
+    {
+        if (tab.Type != PaperTypes.Note && tab.Type != PaperTypes.Todo)
+        {
+            tab.Type = PaperTypes.Todo;
+        }
+        tab.BodyProviderId = tab.Type == PaperTypes.Note
+            ? NormalizeBodyProviderId(tab.BodyProviderId)
+            : PaperBodyProviderIds.Markdown;
+        // Plugin state is opaque persisted data. Validate it only when that provider starts.
+        tab.BodyCapsuleText ??= "";
+        if (tab.BodyCapsuleText.Length > 120)
+        {
+            tab.BodyCapsuleText = tab.BodyCapsuleText[..120];
+        }
+        if (string.Equals(tab.BodyProviderId, PaperBodyProviderIds.Markdown, StringComparison.Ordinal))
+        {
+            tab.BodyCapsuleText = "";
+        }
+        tab.BodyHeaderText ??= "";
+        tab.Title = PaperTitles.CleanCustomTitle(tab.Title);
+        if (double.IsNaN(tab.TextZoom) || double.IsInfinity(tab.TextZoom) || tab.TextZoom <= 0)
+        {
+            tab.TextZoom = 1.0;
+        }
+        tab.TextZoom = Math.Clamp(Math.Round(tab.TextZoom, 1), 0.5, 1.5);
+        tab.Items ??= new List<PaperItem>();
+        RemoveNullEntriesInPlace(tab.Items);
+        tab.Content ??= "";
+        var usedItemIds = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < tab.Items.Count; i++)
+        {
+            var item = tab.Items[i];
+            if (string.IsNullOrWhiteSpace(item.Id) || !usedItemIds.Add(item.Id))
+            {
+                item.Id = NewUniqueId(usedItemIds);
+            }
+
+            item.Order = i;
+            item.Text ??= "";
+            if (item.Done)
+            {
+                item.ReminderAt = null;
+                item.ReminderTriggered = false;
+            }
+            else if (!item.ReminderAt.HasValue)
+            {
+                item.ReminderTriggered = false;
             }
         }
     }
@@ -849,7 +864,7 @@ public sealed partial class StateStore
 
         foreach (var paper in state.Papers)
         {
-            foreach (var item in paper.Items)
+            foreach (var item in paper.Tabs.SelectMany(tab => tab.Items))
             {
                 var linkedPaperId = item.LinkedPaperId;
                 if (string.IsNullOrWhiteSpace(linkedPaperId) ||
@@ -868,6 +883,7 @@ public sealed partial class StateStore
         if (state.EnableTodoPaperLinks && state.HideLinkedPapersFromCapsules)
         {
             var linkedPaperIds = state.Papers
+                .SelectMany(p => p.Tabs)
                 .Where(p => p.Type == PaperTypes.Todo)
                 .SelectMany(p => p.Items)
                 .Select(item => item.LinkedPaperId)

@@ -20,8 +20,8 @@ internal static partial class Program
             s.Memory.Papers[0].Content = "local conflict";
             s.Memory.Papers[0].Title = "LOCAL";
             var disk = s.Read();
-            disk["papers"]![0]!["content"] = "external conflict";
-            disk["papers"]![1]!["items"]![0]!["text"] = "external independent";
+            ActiveBody(disk, 0)["content"] = "external conflict";
+            ActiveBody(disk, 1)["items"]![0]!["text"] = "external independent";
             s.Write(disk);
             var sourceBytes = File.ReadAllBytes(s.Store.FilePath);
             var preview = s.Store.PreviewExternalMerge(s.Memory, 2, s.BaselineJson);
@@ -55,8 +55,8 @@ internal static partial class Program
         s.Memory.Papers[0].Content = "local note";
         s.Memory.Papers[1].Items[0].Text = "local todo";
         var disk = s.Read();
-        disk["papers"]![0]!["content"] = "external note";
-        disk["papers"]![1]!["items"]![0]!["text"] = "external todo";
+        ActiveBody(disk, 0)["content"] = "external note";
+        ActiveBody(disk, 1)["items"]![0]!["text"] = "external todo";
         s.Write(disk);
         var preview = s.Store.PreviewExternalMerge(s.Memory, 2, s.BaselineJson);
         var result = StateMergeResolution.Resolve(preview.State!, preview.Conflicts, preview.ExternalJson, "ask",
@@ -78,7 +78,7 @@ internal static partial class Program
         var external = (JsonObject)baseline.DeepClone();
         external["maxTitleLength"] = 20;
         const string title = "external-long-title";
-        external["papers"]![0]!["title"] = title;
+        ActiveBody(external, 0)["title"] = title;
         s.Write(external);
         var preview = s.Store.PreviewExternalMerge(memory, 2, baseline.ToJsonString());
         Require(preview.State != null && preview.Conflicts!.Any(c => c.Path == "maxTitleLength"),
@@ -99,6 +99,7 @@ internal static partial class Program
         legacy["noteTopBarShortcuts"] = JsonNode.Parse("[\"association\",\"external-editor\"]")!.AsArray();
         legacy.Remove("topBarShortcutOrder");
         legacy.Remove("topBarPinnedCount");
+        ActiveBody(legacy, 0)["bodyProviderId"] = CodexMcpPermission.PluginId;
         s.Write(legacy);
         var reload = s.Store.ReloadExternalState(2);
         Require(reload.State != null &&
@@ -111,7 +112,7 @@ internal static partial class Program
         var memory = reload.State!;
         memory.Papers[0].Title = "local";
         var external = (JsonObject)legacy.DeepClone();
-        external["papers"]![0]!["content"] = "external";
+        ActiveBody(external, 0)["content"] = "external";
         s.Write(external);
         var preview = s.Store.PreviewExternalMerge(memory, 3, baseline);
         Require(preview.State != null &&

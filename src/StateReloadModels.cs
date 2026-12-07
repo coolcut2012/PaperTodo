@@ -8,7 +8,14 @@ namespace PaperTodo;
 internal static class StateReloadModels
 {
     private static readonly PropertyInfo[] AppProperties = Properties<AppState>(nameof(AppState.Papers));
-    private static readonly PropertyInfo[] PaperProperties = Properties<PaperData>(nameof(PaperData.Items));
+    private static readonly PropertyInfo[] PaperProperties = Properties<PaperData>(
+        nameof(PaperData.Type), nameof(PaperData.Title), nameof(PaperData.TextZoom),
+        nameof(PaperData.BodyProviderId), nameof(PaperData.BodyHeaderText), nameof(PaperData.BodyCapsuleText),
+        nameof(PaperData.Items), nameof(PaperData.Content), nameof(PaperData.Tabs), nameof(PaperData.ActiveTabId),
+        nameof(PaperData.LegacyType), nameof(PaperData.LegacyTitle), nameof(PaperData.LegacyTextZoom),
+        nameof(PaperData.LegacyBodyProviderId), nameof(PaperData.LegacyBodyHeaderText),
+        nameof(PaperData.LegacyBodyCapsuleText), nameof(PaperData.LegacyItems), nameof(PaperData.LegacyContent));
+    private static readonly PropertyInfo[] TabProperties = Properties<PaperTabData>(nameof(PaperTabData.Items));
 
     private static PropertyInfo[] Properties<T>(params string[] excluded) => typeof(T)
         .GetProperties(BindingFlags.Instance | BindingFlags.Public)
@@ -28,22 +35,43 @@ internal static class StateReloadModels
             else
             {
                 Copy(PaperProperties, source, target);
-                var items = target.Items.ToDictionary(i => i.Id, StringComparer.Ordinal);
-                var ordered = new List<PaperItem>(source.Items.Count);
-                foreach (var item in source.Items)
+                var tabs = target.Tabs.ToDictionary(tab => tab.Id, StringComparer.Ordinal);
+                var orderedTabs = new List<PaperTabData>(source.Tabs.Count);
+                foreach (var sourceTab in source.Tabs)
                 {
-                    if (!items.TryGetValue(item.Id, out var live)) live = item;
+                    if (!tabs.TryGetValue(sourceTab.Id, out var targetTab)) targetTab = sourceTab;
                     else
-                        TodoRules.CopyValues(item, live);
-                    ordered.Add(live);
+                    {
+                        Copy(TabProperties, sourceTab, targetTab);
+                        CopyItems(sourceTab, targetTab);
+                    }
+                    orderedTabs.Add(targetTab);
                 }
-                target.Items.Clear();
-                target.Items.AddRange(ordered);
+                // Keep the lazy list identity across its temporary empty state; a fresh getter
+                // would seed a default tab before the surviving tabs can be appended.
+                var targetTabs = target.Tabs;
+                targetTabs.Clear();
+                targetTabs.AddRange(orderedTabs);
+                target.ActiveTabId = source.ActiveTabId;
             }
             papers.Add(target);
         }
         current.Papers.Clear();
         current.Papers.AddRange(papers);
+    }
+
+    private static void CopyItems(PaperTabData source, PaperTabData target)
+    {
+        var items = target.Items.ToDictionary(item => item.Id, StringComparer.Ordinal);
+        var ordered = new List<PaperItem>(source.Items.Count);
+        foreach (var item in source.Items)
+        {
+            if (!items.TryGetValue(item.Id, out var live)) live = item;
+            else TodoRules.CopyValues(item, live);
+            ordered.Add(live);
+        }
+        target.Items.Clear();
+        target.Items.AddRange(ordered);
     }
 
     private static void Copy(IEnumerable<PropertyInfo> properties, object source, object target)

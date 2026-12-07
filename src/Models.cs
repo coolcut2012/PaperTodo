@@ -592,11 +592,134 @@ public sealed class AppState
 
 }
 
-public sealed class PaperData
+public sealed class PaperTabData
 {
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
     public string Type { get; set; } = PaperTypes.Todo;
     public string Title { get; set; } = "";
+    public double TextZoom { get; set; } = 1.0;
+
+    public string BodyProviderId { get; set; } = PaperBodyProviderIds.Markdown;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string BodyHeaderText { get; set; } = "";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string BodyCapsuleText { get; set; } = "";
+
+    public List<PaperItem> Items { get; set; } = new();
+    public string Content { get; set; } = "";
+}
+
+public sealed class PaperData
+{
+    private List<PaperTabData> _tabs = [];
+    private bool _hasDeserializedTabs;
+
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+
+    // One paper retains its identity, geometry and external API surface across tab switches.
+    // Built-in content belongs only to its tab, never to a second projection of the active tab.
+    [JsonIgnore]
+    public string Type { get => ActiveTab.Type; set => ActiveTab.Type = value; }
+    [JsonIgnore]
+    public string Title { get => ActiveTab.Title; set => ActiveTab.Title = value; }
+    [JsonIgnore]
+    public double TextZoom { get => ActiveTab.TextZoom; set => ActiveTab.TextZoom = value; }
+    [JsonIgnore]
+    public string BodyProviderId { get => ActiveTab.BodyProviderId; set => ActiveTab.BodyProviderId = value; }
+    [JsonIgnore]
+    public string BodyHeaderText { get => ActiveTab.BodyHeaderText; set => ActiveTab.BodyHeaderText = value; }
+    [JsonIgnore]
+    public string BodyCapsuleText { get => ActiveTab.BodyCapsuleText; set => ActiveTab.BodyCapsuleText = value; }
+    [JsonIgnore]
+    public List<PaperItem> Items { get => ActiveTab.Items; set => ActiveTab.Items = value; }
+    [JsonIgnore]
+    public string Content { get => ActiveTab.Content; set => ActiveTab.Content = value; }
+
+    // Force setter-based replacement so the wire-authority flag is set even when the
+    // serializer's preferred collection handling would otherwise populate the getter.
+    [JsonObjectCreationHandling(JsonObjectCreationHandling.Replace)]
+    public List<PaperTabData> Tabs
+    {
+        get
+        {
+            if (_tabs.Count == 0) _tabs.Add(new PaperTabData());
+            return _tabs;
+        }
+        set
+        {
+            _tabs = value ?? [];
+            _hasDeserializedTabs = true;
+        }
+    }
+
+    public string ActiveTabId { get; set; } = "";
+
+    [JsonIgnore]
+    public PaperTabData ActiveTab
+    {
+        get
+        {
+            var tabs = Tabs;
+            var active = tabs.FirstOrDefault(tab =>
+                string.Equals(tab.Id, ActiveTabId, StringComparison.Ordinal)) ?? tabs[0];
+            ActiveTabId = active.Id;
+            return active;
+        }
+    }
+
+    // Preserve the established wire fields for old documents and API clients. Tabs are the sole
+    // runtime authority: when they exist in a document, duplicate legacy fields must not win
+    // regardless of JSON property order.
+    [JsonPropertyName("type")]
+    public string LegacyType
+    {
+        get => Type;
+        set { if (!_hasDeserializedTabs) Type = value; }
+    }
+    [JsonPropertyName("title")]
+    public string LegacyTitle
+    {
+        get => Title;
+        set { if (!_hasDeserializedTabs) Title = value; }
+    }
+    [JsonPropertyName("textZoom")]
+    public double LegacyTextZoom
+    {
+        get => TextZoom;
+        set { if (!_hasDeserializedTabs) TextZoom = value; }
+    }
+    [JsonPropertyName("bodyProviderId")]
+    public string LegacyBodyProviderId
+    {
+        get => BodyProviderId;
+        set { if (!_hasDeserializedTabs) BodyProviderId = value; }
+    }
+    [JsonPropertyName("bodyHeaderText")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string LegacyBodyHeaderText
+    {
+        get => BodyHeaderText;
+        set { if (!_hasDeserializedTabs) BodyHeaderText = value; }
+    }
+    [JsonPropertyName("bodyCapsuleText")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public string LegacyBodyCapsuleText
+    {
+        get => BodyCapsuleText;
+        set { if (!_hasDeserializedTabs) BodyCapsuleText = value; }
+    }
+    [JsonPropertyName("items")]
+    public List<PaperItem> LegacyItems
+    {
+        get => Items;
+        set { if (!_hasDeserializedTabs) Items = value ?? []; }
+    }
+    [JsonPropertyName("content")]
+    public string LegacyContent
+    {
+        get => Content;
+        set { if (!_hasDeserializedTabs) Content = value; }
+    }
 
     public double X { get; set; } = 120;
     public double Y { get; set; } = 120;
@@ -606,19 +729,6 @@ public sealed class PaperData
     public bool IsVisible { get; set; } = true;
     public bool AlwaysOnTop { get; set; }
     public bool IsCollapsed { get; set; } = false;
-    public double TextZoom { get; set; } = 1.0;
-
-    // Note body provider.
-    public string BodyProviderId { get; set; } = PaperBodyProviderIds.Markdown;
-    // Expanded runtime header and folded capsule fallback are independent lightweight caches.
-    // They keep the last plugin presentation before the body session is recreated.
-    [JsonPropertyName("bodyHeaderText")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public string BodyHeaderText { get; set; } = "";
-
-    [JsonPropertyName("bodyCapsuleText")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public string BodyCapsuleText { get; set; } = "";
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public string StartupOwnerPluginId { get; set; } = "";
@@ -655,9 +765,6 @@ public sealed class PaperData
 
     public string DeepCapsuleExpandedSide { get; set; } = "";
     public string DeepCapsuleExpandedMonitorDeviceName { get; set; } = "";
-
-    public List<PaperItem> Items { get; set; } = new();
-    public string Content { get; set; } = "";
 }
 
 public sealed class PaperItem

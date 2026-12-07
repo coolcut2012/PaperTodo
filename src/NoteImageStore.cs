@@ -120,8 +120,9 @@ public sealed class NoteImageStore : IDisposable
         AppState state, IReadOnlySet<string>? protectedImageIds, bool recoveryPending = false)
     {
         var referenced = state.Papers
-            .Where(paper => paper.Type == PaperTypes.Note)
-            .SelectMany(paper => MarkdownImageReferences.CollectImageIds(paper.Content))
+            .SelectMany(paper => paper.Tabs)
+            .Where(tab => tab.Type == PaperTypes.Note)
+            .SelectMany(tab => MarkdownImageReferences.CollectImageIds(tab.Content))
             .ToHashSet(StringComparer.Ordinal);
         if (protectedImageIds != null) referenced.UnionWith(protectedImageIds);
 
@@ -862,8 +863,9 @@ public sealed class NoteImageStore : IDisposable
         }
 
         var referencedImageIds = state.Papers
-            .Where(paper => paper.Type == PaperTypes.Note)
-            .SelectMany(paper => MarkdownImageReferences.CollectImageIds(paper.Content))
+            .SelectMany(paper => paper.Tabs)
+            .Where(tab => tab.Type == PaperTypes.Note)
+            .SelectMany(tab => MarkdownImageReferences.CollectImageIds(tab.Content))
             .ToHashSet(StringComparer.Ordinal);
 
         lock (_gate)

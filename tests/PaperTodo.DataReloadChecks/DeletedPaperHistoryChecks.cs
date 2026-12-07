@@ -83,7 +83,7 @@ internal static partial class Program
                         PaperId = todoId, TodoId = itemId, Text = "history edited"
                     }, origin);
                     controller.SaveNow(sync: true);
-                    Require(LivePaper(ReadLive(), todoId)["items"]![0]!["linkedNoteId"]?.GetValue<string>() == targetId,
+                    Require(LiveBody(ReadLive(), todoId)["items"]![0]!["linkedNoteId"]?.GetValue<string>() == targetId,
                         "Deletion fixture did not persist its link to the target paper.");
                     History("Undo");
                     History("Undo");
@@ -116,7 +116,7 @@ internal static partial class Program
                             "Undo/redo restored a link to an externally deleted paper.");
                     }
                     controller.SaveNow(sync: true);
-                    Require(LivePaper(ReadLive(), todoId)["items"]!.AsArray().All(item =>
+                    Require(LiveBody(ReadLive(), todoId)["items"]!.AsArray().All(item =>
                         item!["linkedNoteId"]?.GetValue<string>() != targetId),
                         "Undo/redo persisted an externally deleted paper link.");
                     Console.WriteLine($"PASS {(merge ? "merge" : "reload")} deletion prunes undo and redo links while preserving history");

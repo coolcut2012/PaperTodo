@@ -368,7 +368,9 @@ public sealed partial class PaperWindow
         // also contain persisted rows from windows that have not built their UI.
         foreach (var hit in _globalFindMatches)
         {
-            if (hit.PaperId == _paper.Id && (hit.Match.TodoItemId is { } itemId
+            if (hit.PaperId == _paper.Id &&
+                (string.IsNullOrEmpty(hit.TabId) || hit.TabId == _paper.ActiveTab.Id) &&
+                (hit.Match.TodoItemId is { } itemId
                     ? _todoEditors.ContainsKey(itemId) : _noteBox != null))
                 _findMatches.Add(hit.Match);
         }

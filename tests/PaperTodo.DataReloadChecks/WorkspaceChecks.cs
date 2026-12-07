@@ -518,13 +518,13 @@ internal static partial class Program
             "Fixture did not retain the full title under inherited settings.");
 
         var external = J(baselineJson);
-        external["papers"]![0]!["title"] = "KLMNOPQRST";
+        ActiveBody(external, 0)["title"] = "KLMNOPQRST";
         File.WriteAllText(secondary.FilePath, external.ToJsonString());
         var preview = session.Store.PreviewExternalMerge(session.State, 2, baselineJson);
         Require(preview.State != null && preview.Conflicts is { Count: 0 } &&
                 preview.State.Papers[0].Title == "KLMNOPQRST",
             "Dormant title limit created a fake conflict or rejected an external-only edit.");
-        Require(Str(J(File.ReadAllText(secondary.FilePath))["papers"]![0]!["title"]) == "KLMNOPQRST",
+        Require(File.ReadAllText(secondary.FilePath) == external.ToJsonString(),
             "The merge preview unexpectedly rewrote the external document.");
         Console.WriteLine("PASS following workspace uses effective title settings for merge baseline.");
     }
@@ -698,7 +698,7 @@ internal static partial class Program
 
         // Another editor changes the source AFTER the outgoing workspace saved.
         var disk = scope.Read();
-        disk["papers"]![0]!["content"] = "external editor";
+        ActiveBody(disk, 0)["content"] = "external editor";
         scope.Write(disk);
         var target = catalog.StoreFor(2);
         target.SaveJsonSync(target.SerializeState(NewState()), 1);
@@ -852,7 +852,7 @@ internal static partial class Program
         var original = File.ReadAllText(store.FilePath);
         var external = J(original);
         var missing = MarkdownImageReferences.CreateReference("005");
-        LivePaper(external, "note-a")["content"] = missing;
+        LiveBody(external, "note-a")["content"] = missing;
         File.WriteAllText(store.FilePath, external.ToJsonString());
         Require(controller.PaperCommands.ReloadData(PaperOperationContext.Mcp()).Applied, "image reference reload rejected");
         await Until(() => !controller.IsDataReloading, "image reference reload");
@@ -883,7 +883,7 @@ internal static partial class Program
         var external = J(baseline);
         var discardedReference = MarkdownImageReferences.CreateReference(archivedId);
         var acceptedReference = MarkdownImageReferences.CreateReference(acceptedId);
-        LivePaper(external, "note-a")["content"] = discardedReference;
+        LiveBody(external, "note-a")["content"] = discardedReference;
         external["papers"]!.AsArray().Add(new JsonObject { ["id"] = "note-merged", ["type"] = "note",
             ["content"] = acceptedReference, ["isVisible"] = false });
         var window = Field<Dictionary<string, PaperWindow>>(controller, "_windows")["note-a"];
@@ -1132,7 +1132,8 @@ internal static partial class Program
             "named creation did not register the restored workspaces and create the next slot");
         Require(controller.WorkspaceNumber == 1 && ReferenceEquals(controller.State, state) &&
                 selector.IsOpen && selector.IsKeyboardFocusWithin,
-            "named creation switched workspace, closed the selector or lost its focus");
+            $"named creation state mismatch: workspace={controller.WorkspaceNumber}, " +
+            $"open={selector.IsOpen}, focus={selector.IsKeyboardFocusWithin}");
         RequireComplete(selector);
         selector.IsOpen = false;
         await Dispatcher.Yield(DispatcherPriority.Background);
@@ -1638,9 +1639,17 @@ internal static partial class Program
 
             var clickPaper = windows["note-a"];
             clickPaper.EnsureShellBuilt();
+            // This case exercises the pinned button itself; use enough width for the
+            // built-in shortcut group plus the add-tab button. Narrow overflow has its own fixture.
+            clickPaper.Width = Math.Max(clickPaper.Width, 520);
+            clickPaper.UpdateLayout();
+            await Dispatcher.Yield(DispatcherPriority.Background);
             var cycleButton = Field<Button>(clickPaper, "_workspaceButton");
             Require(cycleButton.Visibility == Visibility.Visible &&
-                Field<TextBlock>(clickPaper, "_workspaceNumberBadge").Text == "1", "wrong top-bar badge");
+                Field<TextBlock>(clickPaper, "_workspaceNumberBadge").Text == "1",
+                $"wrong top-bar badge: visibility={cycleButton.Visibility}, " +
+                $"badge={Field<TextBlock>(clickPaper, "_workspaceNumberBadge").Text}, " +
+                $"workspace={controller.WorkspaceNumber}, width={clickPaper.ActualWidth}");
             cycleButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Until(() => controller.WorkspaceNumber == 2 && !controller.IsWorkspaceSwitching, "top-bar click did not switch");
             Require(await controller.SwitchWorkspaceAsync(1), "return after actual button event failed");

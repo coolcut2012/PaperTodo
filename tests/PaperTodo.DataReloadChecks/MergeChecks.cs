@@ -54,7 +54,7 @@ internal static partial class Program
         for (var i = 0; i < todo.Items.Count; i++) todo.Items[i].Order = i;
 
         var disk = s.Read();
-        var items = disk["papers"]![1]!["items"]!.AsArray();
+        var items = ActiveBody(disk, 1)["items"]!.AsArray();
         items.Insert(0, new JsonObject
         {
             ["id"] = "external-y",
@@ -81,7 +81,7 @@ internal static partial class Program
         using var s = new Scope();
         s.Memory.Papers[0].Title = "local";
         var disk = s.Read();
-        disk["papers"]![0]!["content"] = "external";
+        ActiveBody(disk, 0)["content"] = "external";
         s.Write(disk);
         var preview = s.Store.PreviewExternalMerge(s.Memory, 2, s.BaselineJson);
         Require(preview.State != null && preview.Result.Outcome == "pending" &&
@@ -113,7 +113,7 @@ internal static partial class Program
             var saved = s.Store.SerializeState(s.Memory);
             if (asynchronous) s.Store.SaveJsonAsync(saved, 2).GetAwaiter().GetResult();
             else s.Store.SaveJsonSync(saved, 2);
-            disk["papers"]![0]!["content"] = "external from original";
+            ActiveBody(disk, 0)["content"] = "external from original";
             s.Write(disk);
             var before = File.ReadAllText(s.Store.FilePath);
             var preview = s.Store.PreviewExternalMerge(s.Memory, 3, s.BaselineJson);
@@ -132,7 +132,7 @@ internal static partial class Program
         // Baseline validation precedes conflict policy selection.
         using var s = new Scope();
         var disk = s.Read();
-        disk["papers"]![0]!["content"] = "external edit";
+        ActiveBody(disk, 0)["content"] = "external edit";
         s.Write(disk);
         var before = File.ReadAllBytes(s.Store.FilePath);
         s.Memory.Papers[0].Title = "LOCAL";
@@ -178,7 +178,7 @@ internal static partial class Program
         using var s = new Scope();
         s.Memory.Papers[0].Content = "local";
         var disk = s.Read();
-        disk["papers"]![0]!["content"] = "external";
+        ActiveBody(disk, 0)["content"] = "external";
         s.Write(disk);
         var preview = s.Store.PreviewExternalMerge(s.Memory, 2, s.BaselineJson);
         Require(preview.State != null && preview.Result.ConflictCount == 1 &&
@@ -218,8 +218,8 @@ internal static partial class Program
             else
             {
                 s.Memory.Papers.Remove(local);
-                if (local.Type == PaperTypes.Note) incoming["content"] = "external edit";
-                else incoming["items"]![0]!["text"] = "external edit";
+                if (local.Type == PaperTypes.Note) ActiveBody(incoming.AsObject())["content"] = "external edit";
+                else ActiveBody(incoming.AsObject())["items"]![0]!["text"] = "external edit";
             }
             s.Write(disk);
             var preview = s.Store.PreviewExternalMerge(s.Memory, 2, s.BaselineJson);
@@ -268,7 +268,7 @@ internal static partial class Program
         var special = new StateStore(s.DirectoryPath, writer);
         var local = special.Load();
         local.Papers[0].Title = "local";
-        var disk = s.Read(); disk["papers"]![0]!["content"] = "external"; s.Write(disk);
+        var disk = s.Read(); ActiveBody(disk, 0)["content"] = "external"; s.Write(disk);
         var preview = special.PreviewExternalMerge(local, 2, s.BaselineJson);
         Require(preview.State != null, "merge preview failed before replace-race test");
         Throws<ExternalDocumentChangedException>(() =>
@@ -315,7 +315,7 @@ internal static partial class Program
         var store = new StateStore(s.DirectoryPath, writer);
         var current = store.Load();
         current.Papers[0].Title = "LOCAL";
-        var disk = s.Read(); disk["papers"]![0]!["content"] = "external"; s.Write(disk);
+        var disk = s.Read(); ActiveBody(disk, 0)["content"] = "external"; s.Write(disk);
         var preview = store.PreviewExternalMerge(current, 2, s.BaselineJson);
         Require(preview.State != null, "retry preview failed");
         Throws<ExternalDocumentChangedException>(() =>

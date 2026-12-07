@@ -7,6 +7,8 @@ var checks = new (string Name, Action Run)[]
 {
     ("note-html-embeds-images-and-rejects-missing-assets", NoteHtmlChecks.Run),
     ("new-workspace-and-legacy-markdown-defaults", NewWorkspaceAndLegacyMarkdownDefaults),
+    ("paper-tabs-migrate-and-round-trip", PaperTabsMigrateAndRoundTrip),
+    ("paper-tabs-authoritative-before-legacy-mirror", PaperTabsAreAuthoritativeBeforeLegacyMirror),
     ("paper-background-preferences-are-core-settings", PaperBackgroundPreferencesAreCoreSettings),
     ("primary-save-faults-keep-a-loadable-generation", PrimarySaveFaultsKeepALoadableGeneration),
     ("backup-refresh-fault-keeps-old-backup", BackupRefreshFaultKeepsOldBackup),
@@ -93,6 +95,171 @@ static void NewWorkspaceAndLegacyMarkdownDefaults()
     store.SaveJsonSync(store.SerializeState(customized), version: 2);
     Assert(store.Load().MarkdownRenderMode == MarkdownRenderModes.Basic,
         "a saved basic rendering choice must survive a restart");
+}
+
+static void PaperTabsMigrateAndRoundTrip()
+{
+    using var scope = new TempDirectory();
+    var store = NewStore(scope.Path, DurableAtomicFileWriter.Shared);
+    File.WriteAllText(store.FilePath, """
+        {
+          "papers": [{
+            "id": "legacy-paper",
+            "type": "note",
+            "title": "密码",
+            "textZoom": 1.35,
+            "items": [{"id":"legacy-item","text":"legacy Todo payload","done":true,"order":0}],
+            "content": "# legacy markdown\nplain account details",
+            "x": 145.5,
+            "y": 90.25,
+            "width": 333,
+            "height": 377,
+            "isVisible": true,
+            "isCollapsed": false
+          }]
+        }
+        """);
+
+    var migrated = store.Load();
+    var paper = migrated.Papers.Single();
+    Assert(paper.Id == "legacy-paper" && paper.X == 145.5 && paper.Y == 90.25 &&
+           paper.Width == 333 && paper.Height == 377 && paper.IsVisible && !paper.IsCollapsed,
+        "legacy tab migration changed the paper id, visibility or root geometry");
+    Assert(paper.Tabs.Count == 1 && paper.ActiveTabId == paper.Tabs[0].Id &&
+           paper.ActiveTab.Type == PaperTypes.Note && paper.ActiveTab.Title == "密码" &&
+           paper.ActiveTab.TextZoom == 1.4 && paper.ActiveTab.Content == "# legacy markdown\nplain account details" &&
+           paper.ActiveTab.Items.Single() is { Id: "legacy-item", Text: "legacy Todo payload", Done: true } &&
+           paper.ActiveTab.BodyProviderId == PaperBodyProviderIds.Markdown,
+        "legacy wire fields were not migrated into the first authoritative tab");
+    var legacyTabId = paper.ActiveTabId;
+
+    paper.Tabs.Add(new PaperTabData
+    {
+        Id = "saved-todo", Type = PaperTypes.Todo, Title = "计划", TextZoom = 0.9,
+        Items = [new PaperItem { Id = "saved-item", Text = "only this Todo", Done = true }]
+    });
+    paper.Tabs.Add(new PaperTabData
+    {
+        Id = "saved-note", Type = PaperTypes.Note, Title = "第二笔记", TextZoom = 1.1,
+        Content = "second markdown body"
+    });
+    paper.ActiveTabId = "saved-note";
+    store.SaveJsonSync(store.SerializeState(migrated), version: 1);
+
+    using (var raw = JsonDocument.Parse(File.ReadAllText(store.FilePath)))
+    {
+        var savedPaper = raw.RootElement.GetProperty("papers").EnumerateArray().Single();
+        Assert(savedPaper.GetProperty("id").GetString() == "legacy-paper" &&
+               savedPaper.GetProperty("x").GetDouble() == 145.5 &&
+               savedPaper.GetProperty("y").GetDouble() == 90.25 &&
+               savedPaper.GetProperty("width").GetDouble() == 333 &&
+               savedPaper.GetProperty("height").GetDouble() == 377,
+            "saving tabs changed stable root paper identity or geometry");
+        Assert(savedPaper.GetProperty("activeTabId").GetString() == "saved-note" &&
+               savedPaper.GetProperty("type").GetString() == PaperTypes.Note &&
+               savedPaper.GetProperty("title").GetString() == "第二笔记" &&
+               savedPaper.GetProperty("content").GetString() == "second markdown body" &&
+               savedPaper.GetProperty("textZoom").GetDouble() == 1.1 &&
+               savedPaper.GetProperty("items").GetArrayLength() == 0,
+            "legacy active mirror was not retained for older consumers");
+    }
+
+    var reloaded = NewStore(scope.Path, DurableAtomicFileWriter.Shared).Load().Papers.Single();
+    Assert(reloaded.Id == "legacy-paper" && reloaded.ActiveTabId == "saved-note" &&
+           reloaded.X == 145.5 && reloaded.Y == 90.25 &&
+           reloaded.Width == 333 && reloaded.Height == 377,
+        "tab round-trip did not preserve active id, paper id or root geometry");
+    Assert(reloaded.Tabs.Count == 3 &&
+           reloaded.Tabs[0].Id == legacyTabId && reloaded.Tabs[0].Title == "密码" &&
+           reloaded.Tabs[0].Type == PaperTypes.Note &&
+           reloaded.Tabs[0].Content == "# legacy markdown\nplain account details" &&
+           reloaded.Tabs[0].TextZoom == 1.4 &&
+           reloaded.Tabs[0].Items.Single() is { Id: "legacy-item", Text: "legacy Todo payload", Done: true },
+        "the migrated ordinary Markdown page was not preserved by save/reload");
+    var savedTodo = reloaded.Tabs.Single(tab => tab.Id == "saved-todo");
+    Assert(savedTodo.Title == "计划" && savedTodo.Type == PaperTypes.Todo &&
+           savedTodo.TextZoom == 0.9 && savedTodo.Content == "" &&
+           savedTodo.Items.Single() is { Id: "saved-item", Text: "only this Todo", Done: true },
+        "Todo tab body, title or zoom did not survive save/reload independently");
+    Assert(reloaded.ActiveTab.Id == "saved-note" && reloaded.ActiveTab.Title == "第二笔记" &&
+           reloaded.ActiveTab.Content == "second markdown body" && reloaded.ActiveTab.TextZoom == 1.1 &&
+           reloaded.Content == "second markdown body" && reloaded.Title == "第二笔记",
+        "active note projection or its independent Markdown body did not survive save/reload");
+}
+
+static void PaperTabsAreAuthoritativeBeforeLegacyMirror()
+{
+    using var scope = new TempDirectory();
+    var store = NewStore(scope.Path, DurableAtomicFileWriter.Shared);
+    File.WriteAllText(store.FilePath, """
+        {
+          "papers": [{
+            "id": "ordered-paper",
+            "tabs": [
+              {
+                "id": "real-todo",
+                "type": "todo",
+                "title": "真正待办",
+                "textZoom": 1.2,
+                "items": [{"id":"real-item","text":"real Todo body","done":false,"order":0}],
+                "content": ""
+              },
+              {
+                "id": "real-note",
+                "type": "note",
+                "title": "真正笔记",
+                "textZoom": 1.4,
+                "bodyProviderId": "builtin.markdown",
+                "items": [],
+                "content": "real Markdown body"
+              }
+            ],
+            "activeTabId": "real-note",
+            "type": "todo",
+            "title": "stale legacy mirror",
+            "textZoom": 0.5,
+            "bodyProviderId": "stale-provider",
+            "bodyHeaderText": "stale header",
+            "bodyCapsuleText": "stale capsule",
+            "items": [{"id":"stale-item","text":"stale legacy item","done":true,"order":0}],
+            "content": "stale legacy body",
+            "x": 211,
+            "y": 112,
+            "width": 321,
+            "height": 345,
+            "isVisible": true,
+            "isCollapsed": false
+          }]
+        }
+        """);
+
+    var state = store.Load();
+    var paper = state.Papers.Single();
+    Assert(paper.Id == "ordered-paper" && paper.ActiveTabId == "real-note" &&
+           paper.ActiveTab.Type == PaperTypes.Note && paper.Title == "真正笔记" &&
+           paper.TextZoom == 1.4 && paper.Content == "real Markdown body" &&
+           paper.BodyProviderId == PaperBodyProviderIds.Markdown &&
+           paper.BodyHeaderText == "" && paper.BodyCapsuleText == "" && paper.Items.Count == 0,
+        "legacy fields after tabs overrode the authoritative active tab");
+    Assert(paper.Tabs.Count == 2 && paper.Tabs[0].Id == "real-todo" &&
+           paper.Tabs[0].Title == "真正待办" && paper.Tabs[0].TextZoom == 1.2 &&
+           paper.Tabs[0].Items.Single() is { Id: "real-item", Text: "real Todo body", Done: false },
+        "legacy active mirror overwrote a non-active tab body");
+    Assert(paper.X == 211 && paper.Y == 112 && paper.Width == 321 && paper.Height == 345,
+        "ordered tab migration changed root paper geometry");
+
+    store.SaveJsonSync(store.SerializeState(state), version: 1);
+    var reloaded = NewStore(scope.Path, DurableAtomicFileWriter.Shared).Load().Papers.Single();
+    Assert(reloaded.ActiveTabId == "real-note" && reloaded.Content == "real Markdown body" &&
+           reloaded.Title == "真正笔记" && reloaded.Tabs[0].Items.Single().Text == "real Todo body",
+        "authoritative tabs did not remain stable after an actual save/reload");
+    using var saved = JsonDocument.Parse(File.ReadAllText(store.FilePath));
+    var activeMirror = saved.RootElement.GetProperty("papers")[0];
+    Assert(activeMirror.GetProperty("activeTabId").GetString() == "real-note" &&
+           activeMirror.GetProperty("title").GetString() == "真正笔记" &&
+           activeMirror.GetProperty("content").GetString() == "real Markdown body" &&
+           activeMirror.GetProperty("type").GetString() == PaperTypes.Note,
+        "saved old active mirror no longer reflects the authoritative active tab");
 }
 
 static void PaperBackgroundPreferencesAreCoreSettings()

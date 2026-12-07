@@ -5,9 +5,24 @@ using PaperTodo;
 
 internal static partial class Program
 {
+    private static string? BehaviorFilter;
+    private static readonly string[] IsolatedLiveArguments =
+        ["--live-fixture", "--history-dialog", "--history-actions", "--workspace-failure",
+            "--workspace-move-recovery-exit", "--shutdown-merge", "--shutdown-workspace", "--exit-fixture",
+            "--passive-dispose", "--workspace-fixture", "--workspace-recovery-image-fixture",
+            "--workspace-missing-images-fixture"];
+
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--live-check", var fixtureName])
+        {
+            var fixtureArgument = "--" + fixtureName;
+            if (!IsolatedLiveArguments.Contains(fixtureArgument))
+                throw new ArgumentException("Unknown isolated fixture: " + fixtureName);
+            RunIsolatedLiveChecks(fixtureArgument);
+            return 0;
+        }
         if (args.Contains("--shutdown-workspace")) return RunWorkspaceShutdownFixture();
         if (args.Contains("--kill-writer")) return RunKillWriter(args);
         if (args.Contains("--shutdown-merge")) return RunShutdownMergeFixture();
@@ -21,6 +36,9 @@ internal static partial class Program
         if (args.Contains("--workspace-fixture")) return RunWorkspaceFixture();
         if (args.Contains("--workspace-recovery-image-fixture")) return RunWorkspaceRecoveryImageFixture();
         if (args.Contains("--workspace-missing-images-fixture")) return RunWorkspaceMissingImagesFixture();
+        BehaviorFilter = args is ["--check", var filter] ? filter
+            : args.Length == 0 ? null
+            : throw new ArgumentException("Use --check with a behavior-name substring.");
         try
         {
             var checks = new (string Name, Action Run)[]
@@ -53,10 +71,17 @@ internal static partial class Program
                 ("legacy shortcut values migrate on reload and merge", MergeLegacyShortcutMigration),
                 ("identity insertion preserves independent additions and order", MergeIdentityOrderChecks)
             };
-            foreach (var check in checks)
+            var selected = checks.Where(check => Selected(check.Name)).ToArray();
+            if (selected.Length == 0) throw new ArgumentException("No behavior check matched the filter.");
+            foreach (var check in selected)
             {
                 check.Run();
                 Console.WriteLine("PASS " + check.Name);
+            }
+            if (BehaviorFilter != null)
+            {
+                Console.WriteLine($"PASS selected behavior checks: {selected.Length}");
+                return 0;
             }
             CoreHistoryBackupChecks();
             HistoryRecoveryChecks();
@@ -65,18 +90,7 @@ internal static partial class Program
             StorageSafetyChecks();
             WorkspaceWriteSafetyChecks();
             KillSafetyChecks();
-            RunIsolatedLiveChecks();
-            RunIsolatedLiveChecks("--history-dialog");
-            RunIsolatedLiveChecks("--history-actions");
-            RunIsolatedLiveChecks("--workspace-failure");
-            RunIsolatedLiveChecks("--workspace-move-recovery-exit");
-            RunIsolatedLiveChecks("--shutdown-merge");
-            RunIsolatedLiveChecks("--shutdown-workspace");
-            RunIsolatedLiveChecks("--exit-fixture");
-            RunIsolatedLiveChecks("--passive-dispose");
-            RunIsolatedLiveChecks("--workspace-fixture");
-            RunIsolatedLiveChecks("--workspace-recovery-image-fixture");
-            RunIsolatedLiveChecks("--workspace-missing-images-fixture");
+            foreach (var fixtureArgument in IsolatedLiveArguments) RunIsolatedLiveChecks(fixtureArgument);
             Console.WriteLine($"PASS explicit reload: {checks.Length} storage groups and isolated WPF/API/MCP fixture");
             return 0;
         }
@@ -94,6 +108,19 @@ internal static partial class Program
         throw new InvalidOperationException("Expected " + typeof(T).Name);
     }
     private static string Str(JsonNode? node) => node!.GetValue<string>();
+
+    private static bool Selected(string name) => BehaviorFilter == null ||
+        name.Contains(BehaviorFilter, StringComparison.OrdinalIgnoreCase);
+
+    private static JsonObject ActiveBody(JsonObject document, int paperIndex) =>
+        ActiveBody(document["papers"]![paperIndex]!.AsObject());
+
+    private static JsonObject ActiveBody(JsonObject paper)
+    {
+        if (paper["tabs"] is not JsonArray tabs) return paper;
+        var activeId = paper["activeTabId"]!.GetValue<string>();
+        return tabs.Single(tab => tab!["id"]!.GetValue<string>() == activeId)!.AsObject();
+    }
 
     private static AppState NewState() => new()
     {
@@ -131,8 +158,8 @@ internal static partial class Program
         using var s = new Scope();
         s.Memory.Papers[0].Content = "unsaved local";
         var disk = s.Read();
-        disk["papers"]![0]!["content"] = "external accepted";
-        disk["papers"]![1]!["items"]![0]!["text"] = "external todo";
+        ActiveBody(disk, 0)["content"] = "external accepted";
+        ActiveBody(disk, 1)["items"]![0]!["text"] = "external todo";
         // Legacy revisions are ignored, not adopted or tracked.
         disk["$paperTodoRevision"] = "legacy-history";
         s.Write(disk);
@@ -176,7 +203,10 @@ internal static partial class Program
         {
             "{", "null", "{}", "{\"papers\":null}",
             "{\"papers\":[{\"id\":\"a\"},{\"id\":\"a\"}]}",
-            "{\"papers\":[{\"id\":\"a\",\"items\":[{\"id\":\"x\"},{\"id\":\"x\"}]}]}"
+            "{\"papers\":[{\"id\":\"a\",\"items\":[{\"id\":\"x\"},{\"id\":\"x\"}]}]}",
+            "{\"papers\":[{\"id\":\"a\",\"activeTabId\":\"tab\",\"tabs\":[{\"id\":\"tab\",\"type\":\"todo\"},{\"id\":\"tab\",\"type\":\"note\"}]}]}",
+            "{\"papers\":[{\"id\":\"a\",\"activeTabId\":\"missing\",\"tabs\":[{\"id\":\"tab\",\"type\":\"todo\"}]}]}",
+            "{\"papers\":[{\"id\":\"a\",\"activeTabId\":\"tab\",\"tabs\":[{\"id\":\"tab\",\"type\":\"todo\",\"items\":[{\"id\":\"x\"},{\"id\":\"x\"}]}]}]}"
         })
         {
             using var s = new Scope();
@@ -213,6 +243,7 @@ internal static partial class Program
     {
         var current = NewState();
         var paper = current.Papers[1]; var item = paper.Items[0]; var list = paper.Items;
+        var tab = paper.Tabs[0]; var tabs = paper.Tabs;
         var papers = current.Papers;
         var next = StateStore.CopyForReload(current);
         next.Papers[1].Items[0].Text = "changed";
@@ -221,6 +252,7 @@ internal static partial class Program
         next.Papers.Add(new() { Id = "new-identity", Type = PaperTypes.Note });
         StateReloadModels.Apply(current, next);
         Require(ReferenceEquals(papers, current.Papers) && ReferenceEquals(paper, current.Papers[1]) &&
+            ReferenceEquals(tabs, paper.Tabs) && ReferenceEquals(tab, paper.Tabs[0]) &&
             ReferenceEquals(item, paper.Items[0]) && ReferenceEquals(list, paper.Items),
             "live model references were replaced");
         Require(item.Text == "changed" && item.LinkedPath == "C:\\fixture.txt",

@@ -75,6 +75,9 @@ public sealed partial class StateStore
             RestoreRawMergeTitles(external, externalTitles);
             RestoreRawMergeTitles(baseline, baselineRawTitles);
             RestoreUnmodifiedCurrentMergeTitles(current, baselineRawTitles, baselineNormalizedTitles);
+            RemoveLegacyActiveMirrors(external);
+            RemoveLegacyActiveMirrors(current);
+            RemoveLegacyActiveMirrors(baseline);
             var merge = StateJsonMerge.Merge(baseline, current, external);
 
             var candidate = JsonSerializer.Deserialize<AppState>(
@@ -114,6 +117,9 @@ public sealed partial class StateStore
         finally { _writeLock.Release(); }
     }
 
+    private static readonly string[] LegacyActiveMirrorFields =
+        ["type", "title", "textZoom", "bodyProviderId", "bodyHeaderText", "bodyCapsuleText", "items", "content"];
+
     private static Dictionary<string, string?> CaptureMergeTitles(AppState state) =>
         state.Papers.ToDictionary(paper => paper.Id, paper => (string?)paper.Title, StringComparer.Ordinal);
 
@@ -127,7 +133,7 @@ public sealed partial class StateStore
             if (node["id"] is JsonValue idValue &&
                 idValue.TryGetValue<string>(out var id) &&
                 titles.TryGetValue(id, out var title))
-                node["title"] = JsonValue.Create(title);
+                ActiveMergeBody(node)["title"] = JsonValue.Create(title);
         }
     }
 
@@ -147,9 +153,27 @@ public sealed partial class StateStore
 
             // The live model may have been shortened when the baseline was loaded. If it
             // still equals that normalized baseline value, it was not a local title edit.
-            if (node["title"]?.GetValue<string>() == normalizedTitle)
-                node["title"] = JsonValue.Create(rawTitle);
+            var body = ActiveMergeBody(node);
+            if (body["title"]?.GetValue<string>() == normalizedTitle)
+                body["title"] = JsonValue.Create(rawTitle);
         }
+    }
+
+    private static void RemoveLegacyActiveMirrors(JsonObject document)
+    {
+        if (document["papers"] is not JsonArray papers) return;
+        foreach (var paper in papers.OfType<JsonObject>())
+        {
+            if (paper["tabs"] is not JsonArray) continue;
+            foreach (var field in LegacyActiveMirrorFields) paper.Remove(field);
+        }
+    }
+
+    private static JsonObject ActiveMergeBody(JsonObject paper)
+    {
+        if (paper["tabs"] is not JsonArray tabs) return paper;
+        var activeId = paper["activeTabId"]!.GetValue<string>();
+        return tabs.OfType<JsonObject>().Single(tab => tab["id"]!.GetValue<string>() == activeId);
     }
 
     /// <summary>

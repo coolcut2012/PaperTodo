@@ -62,6 +62,17 @@ public static class PaperTitles
             : title;
     }
 
+    public static string EffectiveTitle(PaperTabData tab, int fallbackNumber)
+    {
+        var title = CleanCustomTitle(tab.Title);
+        return string.IsNullOrWhiteSpace(title)
+            ? DefaultTitle(tab.Type, fallbackNumber)
+            : title;
+    }
+
+    public static string DisplayTitle(PaperTabData tab, int fallbackNumber, int maxLength) =>
+        CleanCustomTitle(EffectiveTitle(tab, fallbackNumber), maxLength);
+
     public static string CapsuleText(PaperData paper, int fallbackNumber)
     {
         return EffectiveTitle(paper, fallbackNumber);

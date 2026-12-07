@@ -28,7 +28,7 @@ internal static partial class Program
                 var baseline = external.ToJsonString();
                 var editor = Field<MarkdownTextBox>(Field<Dictionary<string, PaperWindow>>(controller, "_windows")["note-a"], "_noteBox");
                 editor.Text = "local awaiting decision";
-                LivePaper(external, "note-a")["content"] = "external must remain";
+                LiveBody(external, "note-a")["content"] = "external must remain";
                 WriteLive(external);
                 beforeShutdown = File.ReadAllBytes(seed.FilePath);
                 AppController.ConflictDialogDriver = (owner, bucket) =>

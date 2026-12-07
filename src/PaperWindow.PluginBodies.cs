@@ -172,6 +172,7 @@ public sealed partial class PaperWindow
         var body = CreatePaperBodyView(generation, out var session);
         _paperBodyHost.Attach(session);
         _bodyElement = body;
+        _activeBodyElement = body;
         return body;
     }
 
@@ -890,6 +891,7 @@ public sealed partial class PaperWindow
         if (_controller.PaperBodyPlugins.TryGet(normalized, out var targetDescriptor) &&
             targetDescriptor.Kind != PaperBodyPluginKind.BuiltIn)
         {
+            if (PaperTabs.HasMultipleBuiltInTabs(_paper)) return;
             if (!_controller.IsPluginEnabled(normalized))
             {
                 return;
@@ -972,6 +974,7 @@ public sealed partial class PaperWindow
         var body = CreatePaperBodyView(generation, out var session);
         _paperBodyHost.Attach(session);
         _bodyElement = body;
+        _activeBodyElement = body;
         Grid.SetRow(body, 1);
         Panel.SetZIndex(body, 1);
         _shell.Children.Add(body);
@@ -989,6 +992,7 @@ public sealed partial class PaperWindow
         }
         _bodyDescriptor = null;
         _bodyElement = null;
+        _activeBodyElement = null;
         _pluginBodyClipHost = null;
         _bodyFailed = false;
         _bodyDisabled = false;
@@ -999,6 +1003,7 @@ public sealed partial class PaperWindow
     private void RefreshPaperBodyChrome()
     {
         UpdateTopBarNewPaperButtons();
+        RefreshTabStrip();
 
         if (BodySupports(PaperBodyCapabilities.TextZoom)) UpdateTextZoom();
         else RefreshPaperBottomBar();
@@ -1231,7 +1236,8 @@ public sealed partial class PaperWindow
                     : descriptor.DisplayName,
                 IsCheckable = true,
                 IsChecked = isCurrent,
-                IsEnabled = isEnabled,
+                IsEnabled = isEnabled &&
+                    (!PaperTabs.HasMultipleBuiltInTabs(_paper) || descriptor.Kind == PaperBodyPluginKind.BuiltIn),
                 StaysOpenOnClick = false,
                 ToolTip = string.IsNullOrWhiteSpace(descriptor.Description)
                     ? null

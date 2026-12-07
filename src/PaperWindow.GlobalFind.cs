@@ -10,8 +10,14 @@ public sealed partial class PaperWindow
     private List<GlobalFindMatch> _globalFindMatches = [];
     private int _globalFindIndex = -1;
 
-    internal bool TryGetBuiltInFindText(string? todoItemId, out string text)
+    internal bool TryGetBuiltInFindText(string? todoItemId, out string text, string? tabId = null)
     {
+        if (tabId != null && !string.Equals(_paper.ActiveTab.Id, tabId, StringComparison.Ordinal))
+        {
+            text = string.Empty;
+            return false;
+        }
+
         if (_paper.Type == PaperTypes.Todo &&
             todoItemId != null &&
             _todoEditors.TryGetValue(todoItemId, out var editor))
@@ -52,14 +58,19 @@ public sealed partial class PaperWindow
             return -1;
         }
 
+        var activeMatch = new GlobalFindMatch(_paper.Id, local, _paper.ActiveTab.Id);
         if (_globalFindIndex >= 0 && _globalFindIndex < _globalFindMatches.Count &&
-            _globalFindMatches[_globalFindIndex] == new GlobalFindMatch(_paper.Id, local))
+            _globalFindMatches[_globalFindIndex] == activeMatch)
             return _globalFindIndex;
 
         return _globalFindMatches.FindIndex(match =>
-            string.Equals(match.PaperId, _paper.Id, StringComparison.Ordinal) &&
-            match.Match == local);
+            IsBuiltInFindMatchInActiveTab(match) && match.Match == local);
     }
+
+    private bool IsBuiltInFindMatchInActiveTab(GlobalFindMatch match) =>
+        string.Equals(match.PaperId, _paper.Id, StringComparison.Ordinal) &&
+        (match.TabId == null ||
+         string.Equals(match.TabId, _paper.ActiveTab.Id, StringComparison.Ordinal));
 
     private void MoveFindMatch(int direction)
     {
@@ -88,7 +99,7 @@ public sealed partial class PaperWindow
               _globalFindMatches.Count;
         var target = _globalFindMatches[targetIndex];
 
-        if (string.Equals(target.PaperId, _paper.Id, StringComparison.Ordinal))
+        if (IsBuiltInFindMatchInActiveTab(target))
         {
             _findMatchIndex = _findMatches.IndexOf(target.Match);
             _globalFindIndex = targetIndex;
@@ -105,9 +116,16 @@ public sealed partial class PaperWindow
             return;
         }
 
-        var targetWindow = _controller.OpenBuiltInFindTarget(target.PaperId);
+        var targetWindow = _controller.OpenBuiltInFindTarget(target.PaperId, target.TabId);
         if (targetWindow == null)
         {
+            return;
+        }
+
+        // Switching tabs rebuilds this window, so there is no separate source popup to close.
+        if (ReferenceEquals(targetWindow, this))
+        {
+            TryShowBuiltInFindAtGlobalMatch(query, target);
             return;
         }
 
@@ -151,6 +169,7 @@ public sealed partial class PaperWindow
             WindowState == WindowState.Minimized ||
             _paper.IsCollapsed ||
             !CanUseBuiltInFind() ||
+            !IsBuiltInFindMatchInActiveTab(target) ||
             IsExperimentalPassive ||
             _controller.FullscreenAvoidanceWindowFor(this) != IntPtr.Zero)
         {

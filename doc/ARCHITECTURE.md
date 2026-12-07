@@ -162,6 +162,12 @@ PaperTodo 不提供插件热重载入口。插件 manifest、DLL、Web body/mini
 
 `AppState` 是核心持久化根；`PaperData` 是单纸片模型；Todo 行使用 `PaperItem`。
 
+内置多页纸片的正文 authority 是 `PaperData.Tabs: List<PaperTabData>`，`ActiveTabId` 选定当前页；找不到该 ID 时回退首页。`PaperTabData` 持有页面 ID、内置 Todo/Markdown 类型、标题、正文字号、正文 provider 展示字段以及各自的 Todo / Markdown 内容。`PaperData.Type`、`Title`、`Items`、`Content` 等旧入口是 `ActiveTab` 的计算投影，不再形成第二份当前页副本；创建新标签后将其设为 active。每张纸仍保留原 `PaperData.Id`、窗口几何、折叠与显示状态，标签不创建纸片窗口、不复制工作区成员身份。
+
+序列化继续写出既有 `type`、`title`、`items`、`content` 等 wire 字段供旧文档与客户端使用，同时保存 `Tabs`。读取时只要文档含 `tabs` 字段，tabs 就拥有唯一输入优先级，旧 wire 字段无论 JSON 属性顺序如何都不能覆盖它；没有 `tabs` 的旧文档才由旧字段建立首个标签页。
+
+标签页共享原纸片所属工作区、Paper ID 和图片存储域；各内置 Markdown 页自己的 `i:` 引用仍按现有资产扫描、复制与保护规则处理，整纸跨工作区移动时所有页随 PaperData 一起迁移。全文搜索遍历当前工作区的内置页并在跳命中时激活目标页；当前导出针对 active page，批量导出覆盖当前工作区所有内置 Todo / Markdown 页，第三方插件正文不因此纳入搜索或导出。旧 Paper/Todo/Note 外部 mutation 仍按 Paper ID 路由至 active page，不新增按 tab 定向的旧 API 语义。第三方 plugin-body 保持单页，不使用内置多 Tab UI。
+
 背景混色、拉伸和位置属于 `AppState` 的工作区设置，应用现有的主工作区跟随规则。纸片显示时从当前工作区的生效设置取值，背景图片从程序目录加载。
 
 常规与实验室的恢复默认和其他设置页面一样，从 `new AppState()` 取得字段默认值，并由各页显式列出重置范围。页面恢复、公共设置 API 与数据重载复用现有生效动作；重复的单窗口更新由 `ApplyWindowSettingEffects` 按调用方给定的顺序执行。保存时点、编辑器同步、托盘刷新和运行时交接仍由各入口持有，不把恢复默认转换成逐项 API 写入或新的批量事务。
@@ -198,9 +204,9 @@ Edge 展开记忆保留原有窗口 DIP 字段，并用可选 `DeepCapsuleExpand
 
 默认的 `reload_data` 显式请求以经过校验的**当前活动工作区文件**为准：可以覆盖尚未保存的内存／编辑器修改，不逐字段合并、不生成冲突归档。文件无效或缺失则原样报告，不在运行时套用启动备份恢复或默认空数据。读取与正常保存共用当前工作区 `StateStore` 的写锁和版本序号；接受文件后使较旧的排队异步保存失效，且重载过程不再次写主文件。正常退出、备份与崩溃路径维持既有协议。
 
-显式 `merge_data`（Native `MergeData(string baselineJson)` / Web `data.merge`）是可选三方合并入口：调用方保留开始外部编辑前实际读到的完整原始 JSON，并以 `baseline_json` / `baselineJson` 传回。**缺少、空白或无效的 Baseline 一律返回 `invalid`，即使两份数据相同也不进入无基线合并**。宿主校验并规范化原始、当前内存与当前磁盘数据，按 Paper/Todo ID 合并互不冲突的修改。设置中的「数据合并冲突」提供 `ask`（默认）、`external`、`internal` 三种策略，仅决定真正冲突的字段，不覆盖独立修改。策略由请求开始时的有效设置决定；`StateMergeResolution` 同时生成最终候选与逐冲突归档，依赖设置的规范化在冲突裁决完成之后进行。最近一次保存不是外部编辑器的共同基线，普通保存不维护任何合并历史。合并确认与提交前核对本次读取的外部文件没有再次变化，再通过既有原子写入器提交；原件与差异归档保护相关图片引用。显式请求只使更早排队的旧保存失效；失败的显式操作不额外锁住后续普通保存。冲突原件与差异记录仍使用既有两文件结构，先完成归档再替换主文件。当前选择依据 D-060、D-061 和 D-063；D-062 中普通保存内容指纹/暂停机制已撤销。
+显式 `merge_data`（Native `MergeData(string baselineJson)` / Web `data.merge`）是可选三方合并入口：调用方保留开始外部编辑前实际读到的完整原始 JSON，并以 `baseline_json` / `baselineJson` 传回。**缺少、空白或无效的 Baseline 一律返回 `invalid`，即使两份数据相同也不进入无基线合并**。宿主校验并规范化原始、当前内存与当前磁盘数据，按 Paper/Tab/Todo ID 合并互不冲突的修改；存在 Tabs 时，旧激活页镜像不重复参与逐字段合并。设置中的「数据合并冲突」提供 `ask`（默认）、`external`、`internal` 三种策略，仅决定真正冲突的字段，不覆盖独立修改。策略由请求开始时的有效设置决定；`StateMergeResolution` 同时生成最终候选与逐冲突归档，依赖设置的规范化在冲突裁决完成之后进行。最近一次保存不是外部编辑器的共同基线，普通保存不维护任何合并历史。合并确认与提交前核对本次读取的外部文件没有再次变化，再通过既有原子写入器提交；原件与差异归档保护相关图片引用。显式请求只使更早排队的旧保存失效；失败的显式操作不额外锁住后续普通保存。冲突原件与差异记录仍使用既有两文件结构，先完成归档再替换主文件。当前选择依据 D-060、D-061 和 D-063；D-062 中普通保存内容指纹/暂停机制已撤销。
 
-`AppState` / `PaperData` / `PaperItem` 按 ID 原位更新存活实体，必要时通过既有窗口、插件 Runtime 和 Edge presentation 路径协调；如果调用者当前插件纸片被删除，实际 session 释放延迟到本次 API 返回后。状态与 UI 的短暂交接期拒绝重入共享命令或保存。界面语言变化及首次启用原生 HWND 材质仍须重启；不对插件 DLL / manifest 做代码热替换。取舍见 D-060。
+`AppState` / `PaperData` / `PaperTabData` / `PaperItem` 按 ID 原位更新存活实体，必要时通过既有窗口、插件 Runtime 和 Edge presentation 路径协调；如果调用者当前插件纸片被删除，实际 session 释放延迟到本次 API 返回后。状态与 UI 的短暂交接期拒绝重入共享命令或保存。界面语言变化及首次启用原生 HWND 材质仍须重启；不对插件 DLL / manifest 做代码热替换。取舍见 D-060。
 
 ### 4.3 图片资产
 

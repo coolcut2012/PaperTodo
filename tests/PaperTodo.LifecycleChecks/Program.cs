@@ -11,7 +11,7 @@ internal static class Program
 {
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic;
     private const string FixtureMarker = ".papertodo-lifecycle-fixture";
-    private static readonly string[] Cases = ["native-free-queue-review", "native-free-queues", "startup", "missing-monitor", "master-queue-transfer", "master-queue-cancel", "master-queue-drag-preparation", "master-queue-drop-handoff", "master-queue-membership", "master-queue-mutations", "master-queue-hide", "master-queue-hidden-retains-collapse", "master-queue-disconnect", "master-queue-merge", "master-queue-merge-collapsed", "master-queue-lightweight-handoff", "controller-hide-create-reentry", "controller-hide-show-reentry", "controller-zorder-create-reentry", "controller-close-delete-reentry", "todo-visibility", "real-exit", "early-expand", "edge-expand-foreground", "expanded-paper-display-recovery", "cancel-prewarm", "real-exit-scripts", "early-exit", "todo-context-menu", "todo-history", "paper-bottom-bar", "paper-bindings", "plugin-capsule-preview"];
+    private static readonly string[] Cases = ["native-free-queue-review", "native-free-queues", "startup", "missing-monitor", "master-queue-transfer", "master-queue-cancel", "master-queue-drag-preparation", "master-queue-drop-handoff", "master-queue-membership", "master-queue-mutations", "master-queue-hide", "master-queue-hidden-retains-collapse", "master-queue-disconnect", "master-queue-merge", "master-queue-merge-collapsed", "master-queue-lightweight-handoff", "controller-hide-create-reentry", "controller-hide-show-reentry", "controller-zorder-create-reentry", "controller-close-delete-reentry", "todo-visibility", "real-exit", "early-expand", "edge-expand-foreground", "expanded-paper-display-recovery", "cancel-prewarm", "real-exit-scripts", "early-exit", "todo-context-menu", "todo-history", "paper-tabs", "paper-bottom-bar", "paper-bindings", "plugin-capsule-preview"];
 
     [STAThread]
     private static int Main(string[] args)
@@ -174,6 +174,26 @@ internal static class Program
                 IsVisible = true, IsCollapsed = true, X = area.Left + 60, Y = area.Top + 60,
                 Width = 300, Height = 240, CapsuleSide = DeepCapsuleSides.Right
             });
+        if (name == "paper-tabs")
+        {
+            state.EnableAnimations = false;
+            state.UseCapsuleMode = false;
+            state.UseDeepCapsuleMode = false;
+            state.ExperimentalEdgeCapsuleHoverPreview = false;
+            state.Papers.RemoveRange(1, state.Papers.Count - 1);
+            var paper = state.Papers[0];
+            paper.Type = PaperTypes.Todo;
+            paper.Title = "今日待办";
+            paper.Content = "";
+            paper.Items = [new PaperItem { Id = "paper-tab-root", Text = "root todo", Done = false }];
+            paper.IsCollapsed = false;
+            paper.CapsuleSide = "";
+            paper.CapsuleMonitorDeviceName = "";
+            paper.X = area.Left + 80;
+            paper.Y = area.Top + 60;
+            paper.Width = 420;
+            paper.Height = 390;
+        }
         if (name.StartsWith("master-queue-merge"))
         {
             state.Papers[2].CapsuleSide = DeepCapsuleSides.Left;
@@ -221,6 +241,11 @@ internal static class Program
         {
             await controller.StartAsync(createDefaultPaper: false);
             await Dispatcher.CurrentDispatcher.InvokeAsync(static () => { }, DispatcherPriority.Render);
+            if (name == "paper-tabs")
+            {
+                await PaperTabChecks.Run(controller, windows, store);
+                return;
+            }
             var visible = windows.Values.Count(window => window.HasVisibleSurface);
             if (name == "paper-bottom-bar")
             {

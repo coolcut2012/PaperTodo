@@ -68,7 +68,7 @@ internal static partial class Program
         var windows = Field<Dictionary<string, PaperWindow>>(controller, "_windows");
         var editor = Field<MarkdownTextBox>(windows["note-a"], "_noteBox");
         editor.Text = "local conflict";
-        LivePaper(baseline, "note-a")["content"] = "incoming conflict";
+        LiveBody(baseline, "note-a")["content"] = "incoming conflict";
         baseline["dataMergeConflictPolicy"] = "internal";
         WriteLive(baseline);
         var savedDriver = AppController.ConflictDialogDriver;
@@ -94,10 +94,10 @@ internal static partial class Program
         var failingBaseline = failing.ToJsonString();
         editor.Text = "retained local draft";
         controller.MarkDirty();
-        LivePaper(failing, "note-a")["content"] = "external first";
+        LiveBody(failing, "note-a")["content"] = "external first";
         WriteLive(failing);
         var later = (System.Text.Json.Nodes.JsonObject)failing.DeepClone();
-        LivePaper(later, "note-a")["content"] = "external arrived during review";
+        LiveBody(later, "note-a")["content"] = "external arrived during review";
         AppController.ConflictDialogDriver = (_, _) =>
         {
             WriteLive(later);
@@ -111,13 +111,13 @@ internal static partial class Program
             var final = controller.PaperCommands.GetDataReloadStatus().LastResult;
             Require(final?.Applied == false && final.Outcome == "busy" &&
                 editor.PersistentText == "retained local draft" &&
-                Str(LivePaper(ReadLive(), "note-a")["content"]) == "external arrived during review",
+                Str(LiveBody(ReadLive(), "note-a")["content"]) == "external arrived during review",
                 "aborted merge installed or wrote a stale candidate");
             Require(Field<bool>(controller, "_hasPendingDirty"),
                 "rejected merge lost the pending local edits");
             controller.SaveNow(sync: true);
             Require(editor.PersistentText == "retained local draft" &&
-                    Str(LivePaper(ReadLive(), "note-a")["content"]) == "retained local draft",
+                    Str(LiveBody(ReadLive(), "note-a")["content"]) == "retained local draft",
                 "normal autosave did not resume after rejected explicit merge");
         }
         finally { AppController.ConflictDialogDriver = savedDriver; }
@@ -138,10 +138,10 @@ internal static partial class Program
         Field<DispatcherTimer>(controller, "_saveTimer").Stop();
         Field<DispatcherTimer>(controller, "_forceSaveTimer").Stop();
         var competingDisk = ReadLive();
-        LivePaper(competingDisk, "note-a")["content"] = "external competing change";
+        LiveBody(competingDisk, "note-a")["content"] = "external competing change";
         WriteLive(competingDisk);
         var diskAfterReview = (System.Text.Json.Nodes.JsonObject)competingDisk.DeepClone();
-        LivePaper(diskAfterReview, "note-a")["content"] = "external changed while reviewing";
+        LiveBody(diskAfterReview, "note-a")["content"] = "external changed while reviewing";
         AppController.ConflictDialogDriver = (_, _) =>
         {
             WriteLive(diskAfterReview);
@@ -164,7 +164,7 @@ internal static partial class Program
             AppController.ConflictDialogDriver = savedDriver;
         }
         controller.SaveNow(sync: true);
-        Require(Str(LivePaper(ReadLive(), "note-a")["content"]) == "queued local snapshot",
+        Require(Str(LiveBody(ReadLive(), "note-a")["content"]) == "queued local snapshot",
             "restored autosave did not persist the rejected merge's local draft");
         Console.WriteLine("PASS failed merge reschedules autosave already dispatched to the writer");
         CheckUserExitIoFailure(controller, editor);

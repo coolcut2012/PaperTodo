@@ -22,7 +22,7 @@ internal static partial class Program
                 Require(reviewed && idleProcessed && controller != null,
                     "exit did not wait for the merge or starved lower-priority dispatcher work");
                 Require(controller.PaperCommands.GetDataReloadStatus().LastResult?.Applied == true &&
-                    Str(LivePaper(ReadLive(), "note-a")["content"]) == "external before exit",
+                    Str(LiveBody(ReadLive(), "note-a")["content"]) == "external before exit",
                     "exit ran before accepting and saving the selected merge");
                 result = 0;
                 Console.WriteLine("PASS exit intent is coalesced, yields to idle review work and resumes after committed merge");
@@ -44,7 +44,7 @@ internal static partial class Program
                 var baseline = external.ToJsonString();
                 var editor = Field<MarkdownTextBox>(Field<Dictionary<string, PaperWindow>>(controller, "_windows")["note-a"], "_noteBox");
                 editor.Text = "local before exit";
-                LivePaper(external, "note-a")["content"] = "external before exit";
+                LiveBody(external, "note-a")["content"] = "external before exit";
                 WriteLive(external);
                 AppController.ConflictDialogDriver = (_, _) =>
                 {

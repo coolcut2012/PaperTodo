@@ -16,7 +16,7 @@ internal static partial class Program
             ("one-sided reordering still composes with content edits", ConflictOneSidedOrder),
             ("paper aggregation retains all conflicts and stable bucket order", ConflictGroupingScale)
         };
-        foreach (var check in checks)
+        foreach (var check in checks.Where(check => Selected(check.Name)))
         {
             check.Run();
             Console.WriteLine("PASS " + check.Name);
@@ -84,8 +84,8 @@ internal static partial class Program
         todo.Title = "LOCAL";
         todo.Items.Add(new() { Id = "local-new", Text = "independent local", Order = 2 });
         var disk = s.Read();
-        disk["papers"]![1]!["title"] = "EXTERN";
-        disk["papers"]![1]!["items"]![0]!["text"] = "independent external";
+        ActiveBody(disk, 1)["title"] = "EXTERN";
+        ActiveBody(disk, 1)["items"]![0]!["text"] = "independent external";
         s.Write(disk);
         var preview = s.Store.PreviewExternalMerge(s.Memory, 2, s.BaselineJson);
         Require(preview.State != null && preview.Conflicts is { Count: 1 }, "expected one title conflict");
@@ -111,7 +111,7 @@ internal static partial class Program
         todo.Items[0].Text = "conflicting local edit";
         todo.Items[1].Text = "independent local edit";
         var disk = s.Read();
-        disk["papers"]![1]!["items"]!.AsArray().RemoveAt(0);
+        ActiveBody(disk, 1)["items"]!.AsArray().RemoveAt(0);
         s.Write(disk);
         var preview = s.Store.PreviewExternalMerge(s.Memory, 2, s.BaselineJson);
         Require(preview.State != null && preview.Conflicts is { Count: 1 }, "expected todo delete/edit conflict");

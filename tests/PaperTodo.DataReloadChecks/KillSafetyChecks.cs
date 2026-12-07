@@ -81,7 +81,7 @@ internal static partial class Program
             else
             {
                 // Deliberately create a content conflict, then choose the complete local value.
-                var baseline = J(File.ReadAllText(primary)); baseline["papers"]![0]!["content"] = "older baseline";
+                var baseline = J(File.ReadAllText(primary)); ActiveBody(baseline, 0)["content"] = "older baseline";
                 var local = System.Text.Json.JsonSerializer.Deserialize<AppState>(candidateJson, StateStore.JsonOptions)!;
                 var preview = store.PreviewExternalMerge(local, 2, baseline.ToJsonString());
                 store.CommitExternalMerge(ResolvePreview(preview, ConflictChoice.KeepMemory), preview.ObservedDiskJson!, 2);

@@ -53,7 +53,7 @@ internal static partial class Program
             else
             {
                 scope.Memory.Papers.Remove(memoryNote);
-                diskNote["content"] = "externally edited before internal deletion";
+                ActiveBody(diskNote.AsObject())["content"] = "externally edited before internal deletion";
             }
             scope.Write(disk);
             var preview = scope.Store.PreviewExternalMerge(scope.Memory, 3, baseline);
@@ -82,7 +82,7 @@ internal static partial class Program
             var disk = scope.Read();
             var todo = disk["papers"]!.AsArray().Single(p =>
                 p!["id"]!.GetValue<string>() == "todo")!;
-            var item = todo["items"]!.AsArray()[0]!.AsObject();
+            var item = ActiveBody(todo.AsObject())["items"]!.AsArray()[0]!.AsObject();
             item.Remove("linkedNoteId");
             if (replaceWithPath)
             {

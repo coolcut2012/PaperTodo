@@ -31,7 +31,7 @@ internal static partial class Program
             typeof(AppController).GetField("_ignoreSaveFailures", Private)!.SetValue(controller, ignored);
         }
         controller.SaveNow(sync: true);
-        Require(Str(LivePaper(ReadLive(), "note-a")["content"]) == editor.PersistentText,
+        Require(Str(LiveBody(ReadLive(), "note-a")["content"]) == editor.PersistentText,
             "normal saving did not recover after the I/O fault was removed");
         Console.WriteLine("PASS actual ordinary Exit: I/O failure preserves editor and primary; subsequent save recovers");
     }

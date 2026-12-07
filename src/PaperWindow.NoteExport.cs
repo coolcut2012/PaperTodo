@@ -9,9 +9,20 @@ namespace PaperTodo;
 public sealed partial class PaperWindow
 {
     private static bool IsExportablePaper(PaperData paper) =>
-        paper.Type == PaperTypes.Todo ||
-        (paper.Type == PaperTypes.Note &&
-         string.Equals(paper.BodyProviderId, PaperBodyProviderIds.Markdown, StringComparison.Ordinal));
+        paper.Tabs.Any(IsExportableTab);
+
+    private static bool IsExportableTab(PaperTabData tab) =>
+        tab.Type == PaperTypes.Todo ||
+        (tab.Type == PaperTypes.Note &&
+         string.Equals(tab.BodyProviderId, PaperBodyProviderIds.Markdown, StringComparison.Ordinal));
+
+    private string ExportTitle(PaperData paper, PaperTabData tab)
+    {
+        var paperTitle = _controller.PaperTitleText(paper);
+        if (!PaperTabs.HasMultipleBuiltInTabs(paper)) return paperTitle;
+        // PaperTitleText refers to the active tab, so it must not prefix sibling names.
+        return PaperTitles.EffectiveTitle(tab, paper.Tabs.IndexOf(tab) + 1);
+    }
 
     private bool _paperExportRunning;
 
@@ -33,24 +44,32 @@ public sealed partial class PaperWindow
 
         try
         {
-            // Capture live text and detached Todo items on the UI thread.
-            // Sort and render Todo Markdown only after the worker starts.
+            // Keep Current as the active tab: its single-file picker has no multi-tab selection UI.
+            // Every bulk scope expands papers into detached per-tab snapshots on the UI thread;
+            // plugin tabs are skipped individually rather than hiding their built-in siblings.
             var images = _controller.ImageStore;
-            IEnumerable<PaperData> selected = scope switch
-            {
-                ExportScope.Current => [_paper],
-                ExportScope.Notes => _controller.State.Papers.Where(p => p.Type == PaperTypes.Note),
-                ExportScope.Todos => _controller.State.Papers.Where(p => p.Type == PaperTypes.Todo),
-                _ => _controller.State.Papers
-            };
-            var snapshots = selected.Where(IsExportablePaper)
-                .Select(paper => (
-                    paper.Id,
-                    Title: _controller.PaperTitleText(paper),
-                    Markdown: paper.Type == PaperTypes.Note
-                        ? _controller.CurrentMarkdownContentForExternalRead(paper) : null,
-                    TodoItems: paper.Type == PaperTypes.Todo
-                        ? TodoRules.CloneAll(paper.Items) : null))
+            IEnumerable<(PaperData Paper, PaperTabData Tab)> selected = scope == ExportScope.Current
+                ? [(Paper: _paper, Tab: _paper.ActiveTab)]
+                : _controller.State.Papers.SelectMany(paper => paper.Tabs
+                    .Where(tab => scope switch
+                    {
+                        ExportScope.Notes => tab.Type == PaperTypes.Note,
+                        ExportScope.Todos => tab.Type == PaperTypes.Todo,
+                        _ => true
+                    })
+                    .Select(tab => (Paper: paper, Tab: tab)));
+            var snapshots = selected
+                .Where(pair => IsExportableTab(pair.Tab))
+                .Select(pair => (
+                    pair.Paper.Id,
+                    Title: ExportTitle(pair.Paper, pair.Tab),
+                    Markdown: pair.Tab.Type == PaperTypes.Note
+                        ? ReferenceEquals(pair.Paper.ActiveTab, pair.Tab)
+                            ? _controller.CurrentMarkdownContentForExternalRead(pair.Paper)
+                            : pair.Tab.Content ?? string.Empty
+                        : null,
+                    TodoItems: pair.Tab.Type == PaperTypes.Todo
+                        ? TodoRules.CloneAll(pair.Tab.Items) : null))
                 .ToArray();
 
             if (snapshots.Length == 0)
