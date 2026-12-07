@@ -26,7 +26,7 @@ This log is written for general and power users alike. It focuses on user-facing
 
 #### Settings & Appearance
 
-- **Defaults for new users.** The top bar shows New Note and New Todo by default, and notes use Full Markdown rendering. Todo reminders are on by default. Inline bell buttons are hidden by default, and you can set reminders from a todo's context menu. Upgrades from 3.x switch the old Enhanced mode to Full.
+- **Defaults for new users.** The top bar shows New Note and New Todo by default, and notes use Full Markdown rendering. Todo reminders are on by default. Inline bell buttons are hidden by default, and you can set reminders from a todo's context menu. New installations use the standard Acrylic skin with medium material transparency for a frosted-glass look; saved skin choices and legacy Mica settings are kept. Upgrades from 3.x switch the old Enhanced mode to Full.
 
 - **Note line spacing and to-do item spacing.** Both controls are shown only in Advanced mode, with independent Small, Medium and Large levels. Use Tab to reach each selector and the arrow keys to switch levels. Changes apply immediately. Medium preserves the previous layout.
 - **Settings visibility and shortcuts.** Normal mode now hides Data Handling and the local MCP interface; these settings remain available in Advanced mode. Outside Advanced mode, the Run Script option is also hidden from shortcut settings without disabling an already-configured shortcut. New installations hide Run Script by default, and users can show it manually.
@@ -36,6 +36,8 @@ This log is written for general and power users alike. It focuses on user-facing
 - **Hide from capture.** Under General → Advanced, independently exclude papers and capsules from supported Windows screenshots, recordings and screen sharing. Both options are off by default.
 - **Fullscreen avoidance.** Available in normal mode under **General → Windows**. Manually pinned papers stay on top. Unpinning a paper restores the configured fullscreen behavior.
 - Deleting an empty note or todo from its paper menu now asks for confirmation.
+- **Refreshed app icon.** Window, taskbar, tray and website icons now share a flat white rounded square with a green check, signaling completion without gradients, shadows or the old folded-corner effect.
+- The Ice Blue color palette is available again, and numeric material transparency values from older settings are still honored so a previous acrylic look can be preserved.
 
 #### Workspaces & Recovery
 
