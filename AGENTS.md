@@ -15,6 +15,7 @@
 | 托盘 / Hardcodet | Architecture「OS 与全局集成」→ D-017 → 当前 tray / vendored fork 代码 |
 | Note / Markdown | Architecture 的 Paper/Note 边界；涉及单正文 surface 看 D-019，再读当前 Markdown 代码 |
 | 架构重构 / 恢复旧方案 | Architecture + 相关 Decisions + 相关 git/PR 历史，全部核对后再改 |
+| 构建 / 局部验证 / 测试环境异常 | [papertodo-validation](.omp/skills/papertodo-validation/SKILL.md) → `tests/README.md` → `tools/testing/Run-Checks.ps1` 的实际登记入口 |
 | CI / 发布 / CHANGELOG | 本文件对应章节 + `.github/workflows/` / 当前脚本 |
 
 **按需读取：**默认只加载当前任务相关的 Architecture 章节和 Decisions 条目；除非任务本身是架构重构、全局审查或恢复旧路线，不默认全文加载所有历史。

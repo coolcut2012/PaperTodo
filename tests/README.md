@@ -14,6 +14,11 @@
 ./tools/testing/Run-Checks.ps1 -Group regression -Project MarkdownSemanticChecks,MarkdownEditingChecks
 ./tools/testing/Run-Checks.ps1 -Group regression -Project LifecycleChecks
 
+# 只调试 DataReloadChecks 单列调试入口；先按相应运行配置编译该宿主，最终仍需运行原项目组。
+tests/PaperTodo.DataReloadChecks/bin/Release/net10.0-windows10.0.17763.0/win-x64/PaperTodo.DataReloadChecks.exe --check <名称片段>
+# 只运行一个隔离交界夹具；名称与宿主已有的 --workspace-fixture 等入口对应。
+tests/PaperTodo.DataReloadChecks/bin/Release/net10.0-windows10.0.17763.0/win-x64/PaperTodo.DataReloadChecks.exe --live-check workspace-fixture
+
 # 按行为范围验证。
 ./tools/testing/Run-Checks.ps1 -Group regression
 ./tools/testing/Run-Checks.ps1 -Group plugins
