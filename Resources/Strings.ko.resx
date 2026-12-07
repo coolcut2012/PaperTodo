@@ -1439,6 +1439,9 @@ PaperTodo를 수동으로 다시 여세요. 문제가 반복되면 PC를 다시 
     <value>펼친 페이퍼와 설정 창이 포커스를 잃어도 활성 상태의 재질 모양을 유지합니다.</value>
   </data>
 
+  <data name="ColorSchemeIceBlue" xml:space="preserve">
+    <value>아이스 블루</value>
+  </data>
   <data name="ColorSchemeNeutral" xml:space="preserve">
     <value>중성</value>
   </data>

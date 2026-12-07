@@ -126,6 +126,7 @@ public sealed partial class AppController
             (ColorSchemes.Ink, Strings.Get("ColorSchemeInk")),
             (ColorSchemes.Forest, Strings.Get("ColorSchemeForest")),
             (ColorSchemes.Rose, Strings.Get("ColorSchemeRose")),
+            (ColorSchemes.IceBlue, Strings.Get("ColorSchemeIceBlue")),
             (ColorSchemes.Neutral, Strings.Get("ColorSchemeNeutral"))
         };
 

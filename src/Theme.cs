@@ -13,13 +13,14 @@ public static class ColorSchemes
     public const string Ink = "ink";
     public const string Forest = "forest";
     public const string Rose = "rose";
+    public const string IceBlue = "iceBlue";
     // Keep the stored ID so older Mica settings retain their original neutral palette.
     public const string Neutral = "mica";
     public const string Mica = Neutral;
 
-    public static readonly string[] All = { Warm, Ink, Forest, Rose, Mica };
+    public static readonly string[] All = { Warm, Ink, Forest, Rose, IceBlue, Mica };
 
-    public static bool IsValid(string? id) => id is Warm or Ink or Forest or Rose or Mica;
+    public static bool IsValid(string? id) => id is Warm or Ink or Forest or Rose or IceBlue or Mica;
 
     public static string Normalize(string? id) => IsValid(id) ? id! : Warm;
 }
@@ -282,6 +283,36 @@ public static class Theme
                     QuoteBorder = Color.FromRgb(101, 115, 161), Link = Color.FromRgb(163, 193, 255),
                     CheckBox = Color.FromRgb(130, 140, 173), Tint = Color.FromRgb(199, 210, 255),
                     Danger = Color.FromRgb(255, 151, 155)
+                }),
+
+            [ColorSchemes.IceBlue] = (
+                new Palette
+                {
+                    Paper = Color.FromRgb(232, 243, 250),
+                    PaperBorder = Color.FromRgb(183, 211, 230),
+                    Text = Color.FromRgb(26, 48, 64),
+                    WeakText = Color.FromRgb(104, 132, 150),
+                    Active = Color.FromRgb(42, 124, 174),
+                    Code = Color.FromRgb(217, 234, 245),
+                    QuoteBorder = Color.FromRgb(166, 201, 223),
+                    Link = Color.FromRgb(21, 113, 172),
+                    CheckBox = Color.FromRgb(141, 185, 212),
+                    Tint = Color.FromRgb(55, 132, 180),
+                    Danger = Color.FromRgb(193, 85, 96)
+                },
+                new Palette
+                {
+                    Paper = Color.FromRgb(26, 40, 52),
+                    PaperBorder = Color.FromRgb(58, 86, 105),
+                    Text = Color.FromRgb(229, 242, 249),
+                    WeakText = Color.FromRgb(150, 178, 196),
+                    Active = Color.FromRgb(108, 183, 224),
+                    Code = Color.FromRgb(35, 53, 67),
+                    QuoteBorder = Color.FromRgb(74, 108, 130),
+                    Link = Color.FromRgb(138, 202, 239),
+                    CheckBox = Color.FromRgb(77, 121, 146),
+                    Tint = Color.FromRgb(190, 226, 246),
+                    Danger = Color.FromRgb(234, 136, 143)
                 }),
 
             // 暖纸 — 经典奶白纸张焕新：去掉旧版偏冷的紫蓝链接，换暖陶土；弱文字略降饱和。

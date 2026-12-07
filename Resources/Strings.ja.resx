@@ -1439,6 +1439,9 @@ PaperTodo を手動でもう一度開いてください。問題が繰り返さ�
     <value>展開したペーパーと設定ウィンドウは、フォーカスを失ってもアクティブ時の素材の見た目を保ちます。</value>
   </data>
 
+  <data name="ColorSchemeIceBlue" xml:space="preserve">
+    <value>アイスブルー</value>
+  </data>
   <data name="ColorSchemeNeutral" xml:space="preserve">
     <value>ニュートラル</value>
   </data>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Text.Json.Serialization;
 
@@ -374,25 +375,82 @@ public static class MaterialTransparencyLevels
 
     public static readonly string[] All = { VeryLow, Low, Medium, High, VeryHigh };
 
-    public static string Normalize(string? level) => level switch
+    // Legacy level IDs stay valid in data.json; a numeric string is a custom percent (0-100).
+    public static string Normalize(string? level)
     {
-        VeryLow or Low or High or VeryHigh => level,
-        _ => Medium
-    };
+        if (level is VeryLow or Low or Medium or High or VeryHigh) return level;
+        if (int.TryParse(level, NumberStyles.Integer, CultureInfo.InvariantCulture, out var percent))
+            return FromPercent(percent);
+        return Medium;
+    }
+
+    public static bool TryGetPercent(string? level, out int percent)
+    {
+        if (int.TryParse(Normalize(level), NumberStyles.Integer, CultureInfo.InvariantCulture, out percent))
+        {
+            percent = Math.Clamp(percent, 0, 100);
+            return true;
+        }
+        percent = 0;
+        return false;
+    }
+
+    public static int ToPercent(string? level) => TryGetPercent(level, out var percent) ? percent :
+        Normalize(level) switch
+        {
+            VeryLow => 0,
+            Low => 25,
+            High => 75,
+            VeryHigh => 100,
+            _ => 50
+        };
+
+    public static string FromPercent(int percent) =>
+        Math.Clamp(percent, 0, 100).ToString(CultureInfo.InvariantCulture);
+
+    // 0% keeps the paper opaque; higher values reveal the desktop through the
+    // layered window, down to the same floor used by the Labs opacity controls.
+    public static double ToOpacity(string? level) =>
+        Math.Round(1.0 - ToPercent(level) / 100.0 *
+            (1.0 - ExperimentalOpacityLevels.Minimum), 2);
+
+    // Public setting accept: legacy level IDs or an integer percent string in [0, 100].
+    public static bool TryValidate(string? text, out string normalized)
+    {
+        if (text is VeryLow or Low or Medium or High or VeryHigh)
+        {
+            normalized = text;
+            return true;
+        }
+        if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var percent) &&
+            percent is >= 0 and <= 100)
+        {
+            normalized = FromPercent(percent);
+            return true;
+        }
+        normalized = Medium;
+        return false;
+    }
 
     // The saved value describes transparency, so lower transparency means more material cover.
-    // Medium is exactly the pre-setting appearance.
-    public static double CoverScale(string? level) => Normalize(level) switch
+    // Medium is exactly the pre-setting appearance; custom percents extend the same 1.30 -> 0.70 range.
+    public static double CoverScale(string? level)
     {
-        VeryLow => 1.30,
-        Low => 1.15,
-        High => 0.85,
-        VeryHigh => 0.70,
-        _ => 1.0
-    };
+        if (TryGetPercent(level, out var percent)) return 1.30 - percent / 100.0 * 0.60;
+        return Normalize(level) switch
+        {
+            VeryLow => 1.30,
+            Low => 1.15,
+            High => 0.85,
+            VeryHigh => 0.70,
+            _ => 1.0
+        };
+    }
 
     public static byte ScaleCover(byte alpha, string? level)
     {
+        if (TryGetPercent(level, out _))
+            return (byte)Math.Clamp((int)Math.Round(alpha * CoverScale(level)), 0, 255);
         return Normalize(level) switch
         {
             Low => (byte)Math.Min(254, Math.Round(alpha * 1.15)),

@@ -1508,6 +1508,9 @@
     <value>勾选后，展开纸片和设置窗口失去焦点时仍保持激活时的材质外观。</value>
   </data>
 
+  <data name="ColorSchemeIceBlue" xml:space="preserve">
+    <value>冰蓝</value>
+  </data>
   <data name="ColorSchemeNeutral" xml:space="preserve">
     <value>素灰</value>
   </data>

@@ -1439,6 +1439,9 @@ When off, open at the docked edge or remembered position.</value>
     <value>Keep the active material appearance on expanded papers and Settings when they lose focus.</value>
   </data>
 
+  <data name="ColorSchemeIceBlue" xml:space="preserve">
+    <value>Ice Blue</value>
+  </data>
   <data name="ColorSchemeNeutral" xml:space="preserve">
     <value>Neutral</value>
   </data>

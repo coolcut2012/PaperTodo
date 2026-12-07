@@ -17,6 +17,7 @@ internal readonly record struct MaterialPalette(Color Surface, Color NativeOverl
             ColorSchemes.Ink => Color.FromRgb(115, 153, 201),
             ColorSchemes.Forest => Color.FromRgb(121, 169, 142),
             ColorSchemes.Rose => Color.FromRgb(195, 136, 158),
+            ColorSchemes.IceBlue => Color.FromRgb(86, 163, 214),
             _ => Color.FromRgb(139, 168, 192)
         };
         var baseColor = dark ? Color.FromRgb(28, 30, 34) : Color.FromRgb(246, 247, 249);
@@ -57,8 +58,14 @@ internal readonly record struct MaterialPalette(Color Surface, Color NativeOverl
     private static byte ScaleAdjustedCover(byte alpha, double scale) =>
         (byte)Math.Clamp((int)Math.Round(alpha * scale), 0, 255);
 
-    private static byte AeroTransmissionAlpha(bool dark, string? level) =>
-        (dark, MaterialTransparencyLevels.Normalize(level)) switch
+    private static byte AeroTransmissionAlpha(bool dark, string? level)
+    {
+        if (MaterialTransparencyLevels.TryGetPercent(level, out var percent))
+        {
+            var baseAlpha = dark ? 142 - 80 * percent / 100.0 : 90 - 64 * percent / 100.0;
+            return (byte)Math.Clamp((int)Math.Round(baseAlpha), 0, 255);
+        }
+        return (dark, MaterialTransparencyLevels.Normalize(level)) switch
         {
             (false, MaterialTransparencyLevels.VeryLow) => 90,
             (false, MaterialTransparencyLevels.Low) => 74,
@@ -71,6 +78,7 @@ internal readonly record struct MaterialPalette(Color Surface, Color NativeOverl
             (true, MaterialTransparencyLevels.High) => 82,
             _ => 62
         };
+    }
 
     private static Color Mix(Color a, Color b, double weight) => Color.FromRgb(
         (byte)Math.Round(a.R + (b.R-a.R)*weight), (byte)Math.Round(a.G + (b.G-a.G)*weight),
