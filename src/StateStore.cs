@@ -196,7 +196,7 @@ public sealed partial class StateStore
         var json = DecodeStateBytes(bytes);
         var state = ReadCoreState(json)
             ?? throw new JsonException("The state document deserialized to null.");
-        MigrateLegacyTopBarSettings(state, json);
+        MigrateLegacyState(state, json);
         var collapsedBefore = state.Papers?.Where(p => p?.IsCollapsed == true).ToArray();
         NormalizeWorkspaceDocument(state);
         NormalizedCollapsedStateOnLoad = collapsedBefore?.Any(p => !p.IsCollapsed) == true;
@@ -621,7 +621,7 @@ public sealed partial class StateStore
             NormalizeLinks(state);
     }
 
-    private static void MigrateLegacyTopBarSettings(AppState state, string json)
+    private static void MigrateLegacyState(AppState state, string json)
     {
         using var document = JsonDocument.Parse(json, new JsonDocumentOptions
         {
@@ -629,6 +629,13 @@ public sealed partial class StateStore
             CommentHandling = StateJsonReadPolicy.CommentHandling
         });
         var root = document.RootElement;
+        // The old all-enabled policy had no field to record it. Once the field exists,
+        // including as an empty array, it remains the only enablement authority.
+        if (!root.TryGetProperty("disabledPluginIds", out _))
+            state.DisabledPluginIds = [CodexMcpPermission.PluginId];
+        if (!root.TryGetProperty("defaultCapsuleLayoutApplied", out _))
+            state.DefaultCapsuleLayoutApplied = false;
+
         // New global layout is the only authority when present.
         if (root.TryGetProperty("topBarShortcutOrder", out _)) return;
         var missingTodo = !root.TryGetProperty("todoTopBarShortcuts", out _);
@@ -833,6 +840,7 @@ public sealed partial class StateStore
 
             item.Order = i;
             item.Text ??= "";
+            TodoPlanningRules.Normalize(item);
             if (item.Done)
             {
                 item.ReminderAt = null;

@@ -74,6 +74,7 @@ internal static class TodoContextMenuChecks
         await Flush();
         ContextMenu? opened = null;
         TodoTextBox? textMenuOwner = null;
+        string? menuClosedTrace = null;
         try
         {
             opened = await Open(editors["mouse"], "mouse");
@@ -221,6 +222,11 @@ internal static class TodoContextMenuChecks
             var menu = owner!.ContextMenu!;
             await Flush();
             Require(ReferenceEquals(menu, requested), input + " replaced the menu after WPF installed its close handler");
+            await Until(() => menu.IsVisible && menu.ActualWidth > 0, input + " menu becomes visible before dismissal");
+            var closedEditor = textMenuOwner;
+            menu.Closed += (_, _) => menuClosedTrace = closedEditor == null
+                ? "closed callback without editor"
+                : $"closed callback editorOpen={TextEditorMenuIsOpen(closedEditor)}";
             if (textMenuOwner != null)
                 Require(TextEditorMenuIsOpen(textMenuOwner), input + " bypassed WPF's text-editor context-menu state");
             Require(menu.Items.Count > 0, input + " displayed the empty placeholder");
@@ -234,12 +240,274 @@ internal static class TodoContextMenuChecks
                 LifecycleInput.KeyChord(0x1B);
                 await Until(() => !opened.IsOpen, "native context-menu close");
             }
+            var closed = opened;
             opened = null;
             await Flush();
             if (textMenuOwner != null)
-                Require(!TextEditorMenuIsOpen(textMenuOwner), "the closed menu stranded WPF's text-editor context-menu state");
+                await Until(() => !TextEditorMenuIsOpen(textMenuOwner),
+                    $"the closed menu stranded WPF's text-editor context-menu state; " +
+                    $"sameOwnerMenu={ReferenceEquals(textMenuOwner.ContextMenu, closed)}, " +
+                    $"closedPlacement={closed?.PlacementTarget?.GetType().FullName ?? "null"}, " +
+                    $"ownerPlacement={textMenuOwner.ContextMenu?.PlacementTarget?.GetType().FullName ?? "null"}, " +
+                    $"focus={System.Windows.Input.Keyboard.FocusedElement?.GetType().FullName ?? "null"}, " +
+                    $"windowActive={window.IsActive}, editorFocus={textMenuOwner.IsKeyboardFocusWithin}, " +
+                    $"closeTrace={menuClosedTrace ?? "no close callback"}");
             textMenuOwner = null;
         }
+    }
+
+    internal static async Task RunPlanning(
+        AppController controller,
+        IReadOnlyDictionary<string, PaperWindow> windows)
+    {
+        var window = windows[PaperId];
+        var paper = controller.State.Papers.Single(value => value.Id == PaperId);
+        controller.State.AutoMoveCompletedTodosToBottom = false;
+        paper.AutoSortTodosByWeight = false;
+        paper.Items =
+        [
+            new PaperItem { Id = "plan-main", Text = "Literal @text stays unchanged", Order = 0 },
+            new PaperItem { Id = "plan-second", Text = "Manual second", Order = 1 },
+            new PaperItem { Id = "plan-third", Text = "Manual third", Order = 2 },
+            new PaperItem { Id = "plan-blank", Text = "", Order = 3 }
+        ];
+        window.RefreshTodoRowsForExternalChange();
+        await Flush();
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        ContextMenu? opened = null;
+        try
+        {
+            var originalText = paper.Items[0].Text;
+            foreach (var quadrant in Enum.GetValues<TodoQuadrant>().Where(value => value != TodoQuadrant.Unspecified))
+            {
+                opened = await OpenMenu(Editors()["plan-main"]);
+                Click(Item(opened, Strings.Get("MenuTodoQuadrant")), QuadrantHeader(quadrant));
+                await Flush();
+                Require(Current("plan-main").Quadrant == quadrant && Current("plan-main").Text == originalText,
+                    "quadrant menu changed the wrong field or rewrote Todo text");
+            }
+
+            opened = await OpenMenu(Editors()["plan-main"]);
+            Click(Item(opened, Strings.Get("MenuTodoQuadrant")), Strings.Get("TodoQuadrantClear"));
+            await Flush();
+            Require(Current("plan-main").Quadrant == TodoQuadrant.Unspecified, "clear quadrant did not clear the value");
+            opened = await OpenMenu(Editors()["plan-main"]);
+            Click(Item(opened, Strings.Get("MenuTodoQuadrant")), Strings.Get("TodoQuadrantImportantUrgent"));
+            await Flush();
+            LifecycleInput.KeyChord(0x11, 0x5A);
+            await Until(() => Current("plan-main").Quadrant == TodoQuadrant.Unspecified, "quadrant undo through the window");
+            LifecycleInput.KeyChord(0x11, 0x59);
+            await Until(() => Current("plan-main").Quadrant == TodoQuadrant.ImportantUrgent, "quadrant redo through the window");
+
+            opened = await OpenMenu(Editors()["plan-main"]);
+            var dateMenu = Item(opened, Strings.Get("MenuTodoInsertDate"));
+            var thisWeek = Item(dateMenu, Strings.Get("TodoPlanThisWeek"));
+            var expectedMonday = TodoPlanningRules.WeekStart(today);
+            var weekActions = thisWeek.Items.OfType<MenuItem>().ToArray();
+            Require(weekActions.Length == 7 && weekActions.Select((action, index) =>
+                    Header(action)!.Contains(expectedMonday.AddDays(index).ToString("d", UiLanguages.EffectiveCulture),
+                        StringComparison.CurrentCulture)).All(value => value),
+                "this-week menu did not show all seven concrete localized dates");
+            var nextWeek = Item(dateMenu, Strings.Get("TodoPlanNextWeek"));
+            var nextWeekStart = TodoPlanningRules.NextWeekStart(today);
+            var wholeWeek = nextWeek.Items.OfType<MenuItem>()
+                .Single(action => Header(action)!.StartsWith(Strings.Get("TodoPlanWholeWeek"), StringComparison.CurrentCulture));
+            Require(Header(wholeWeek)!.Contains(nextWeekStart.ToString("d", UiLanguages.EffectiveCulture), StringComparison.CurrentCulture) &&
+                    Header(wholeWeek)!.Contains(nextWeekStart.AddDays(6).ToString("d", UiLanguages.EffectiveCulture), StringComparison.CurrentCulture),
+                "whole-week menu omitted its concrete date range");
+            opened.IsOpen = false;
+            wholeWeek.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await Flush();
+            Require(Current("plan-main").PlannedDate == nextWeekStart && Current("plan-main").PlannedByWeek &&
+                    Current("plan-main").Text == originalText && !Current("plan-main").ReminderAt.HasValue,
+                "whole-week choice did not store an absolute Monday/week plan without a reminder");
+            LifecycleInput.KeyChord(0x11, 0x5A);
+            await Until(() => !Current("plan-main").PlannedDate.HasValue && !Current("plan-main").PlannedByWeek,
+                "whole-week undo through the window");
+            LifecycleInput.KeyChord(0x11, 0x59);
+            await Until(() => Current("plan-main").PlannedDate == nextWeekStart && Current("plan-main").PlannedByWeek,
+                "whole-week redo through the window");
+
+            opened = await OpenMenu(Editors()["plan-main"]);
+            nextWeek = Item(Item(opened, Strings.Get("MenuTodoInsertDate")), Strings.Get("TodoPlanNextWeek"));
+            opened.IsOpen = false;
+            nextWeek.Items.OfType<MenuItem>().Skip(1).ElementAt(2).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            await Flush();
+            Require(Current("plan-main").PlannedDate == nextWeekStart.AddDays(2) && !Current("plan-main").PlannedByWeek,
+                "next-week Wednesday did not become a concrete day plan");
+
+            DateOnly? calendarInitial = null;
+            TodoPlanDialog.CalendarPickerForTests = (owner, initial) =>
+            {
+                Require(ReferenceEquals(owner, window), "calendar did not use the real paper as owner");
+                calendarInitial = initial;
+                return new DateOnly(2020, 1, 2);
+            };
+            opened = await OpenMenu(Editors()["plan-main"]);
+            Click(Item(opened, Strings.Get("MenuTodoInsertDate")), Strings.Get("TodoPlanChooseDate"));
+            await Flush();
+            Require(calendarInitial == nextWeekStart.AddDays(2) && Current("plan-main").PlannedDate == new DateOnly(2020, 1, 2) &&
+                    !Current("plan-main").PlannedByWeek && Current("plan-main").Text == originalText,
+                "calendar seam did not apply an arbitrary past day through the real menu");
+
+            opened = await OpenMenu(Editors()["plan-main"]);
+            Click(Item(opened, Strings.Get("MenuTodoInsertDate")), Strings.Get("TodoPlanClearDate"));
+            await Flush();
+            Require(!Current("plan-main").PlannedDate.HasValue && !Current("plan-main").PlannedByWeek,
+                "clear date left a partial plan");
+
+            opened = await OpenMenu(Editors()["plan-blank"]);
+            Click(Item(opened, Strings.Get("MenuTodoInsertDate")), Strings.Get("TodoPlanToday"));
+            await Flush();
+            Require(paper.Items.Count == 4 && TodoRules.HasMeaningfulContent(Current("plan-blank")) &&
+                    string.IsNullOrEmpty(Current("plan-blank").Text), "metadata-only blank row was discarded");
+            opened = await OpenMenu(Editors()["plan-blank"]);
+            Click(Item(opened, Strings.Get("MenuTodoQuadrant")), Strings.Get("TodoQuadrantNotImportantNotUrgent"));
+            await Flush();
+            Require(Current("plan-blank").Quadrant == TodoQuadrant.NotImportantNotUrgent && paper.Items.Count == 4,
+                "a quadrant did not independently retain a blank row");
+            opened = await OpenMenu(Editors()["plan-blank"]);
+            Click(Item(opened, Strings.Get("MenuTodoInsertDate")), Strings.Get("TodoPlanClearDate"));
+            await Flush();
+            Require(TodoRules.HasMeaningfulContent(Current("plan-blank")), "clearing only the date discarded independent quadrant metadata");
+
+            Current("plan-second").Done = true;
+            window.RefreshTodoRowsForExternalChange();
+            await Flush();
+            opened = await OpenMenu(Editors()["plan-second"]);
+            Click(Item(opened, Strings.Get("MenuTodoInsertDate")), Strings.Get("TodoPlanTomorrow"));
+            await Flush();
+            Require(Current("plan-second").Done && Current("plan-second").PlannedDate == today.AddDays(1) &&
+                    Current("plan-second").Quadrant == TodoQuadrant.Unspecified &&
+                    !Current("plan-second").ReminderAt.HasValue,
+                "completed retained row lost metadata or creation of a plan created a reminder");
+            opened = await OpenMenu(Editors()["plan-second"]);
+            Click(Item(opened, Strings.Get("MenuTodoQuadrant")), Strings.Get("TodoQuadrantNotImportantUrgent"));
+            await Flush();
+            Require(Current("plan-second").Quadrant == TodoQuadrant.NotImportantUrgent && Current("plan-second").Done,
+                "completed retained row did not offer quadrant editing");
+
+            var planMarker = Marker("plan-main", PaperWindow.TodoPlanMarkerTag);
+            if (planMarker == null)
+            {
+                opened = await OpenMenu(Editors()["plan-main"]);
+                Click(Item(opened, Strings.Get("MenuTodoInsertDate")), Strings.Get("TodoPlanTomorrow"));
+                await Flush();
+                planMarker = Marker("plan-main", PaperWindow.TodoPlanMarkerTag);
+            }
+            Require(planMarker != null && ((TextBlock)planMarker.Child).Text.Length > 0, "planned day/week label was not rendered");
+            await ClickMarker(window, planMarker!);
+            opened = planMarker!.ContextMenu;
+            Require(opened?.IsOpen == true, "planned label did not open the shared date menu");
+            Click(Item(opened!, Strings.Get("TodoPlanNextWeek")), null, childIndex: 3);
+            await Flush();
+
+            var quadrantMarker = Marker("plan-main", PaperWindow.TodoQuadrantMarkerTag);
+            Require(quadrantMarker != null && Descendants(quadrantMarker).OfType<System.Windows.Shapes.Rectangle>().Count() == 4,
+                "classified row did not render its compact 2x2 marker");
+            await ClickMarker(window, quadrantMarker!);
+            opened = quadrantMarker!.ContextMenu;
+            Click(opened!.Items.OfType<MenuItem>().Single(action => Header(action) == Strings.Get("TodoQuadrantImportantNotUrgent")), null);
+            await Flush();
+            Require(Current("plan-main").Quadrant == TodoQuadrant.ImportantNotUrgent, "quadrant icon did not open its chooser");
+
+            var more = (Button)Part(window, "_moreActionsButton");
+            more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Until(() => more.ContextMenu?.IsOpen == true, "paper more menu for weighted order");
+            opened = more.ContextMenu;
+            Click(Item(opened!, Strings.Get("TodoDisplayOrder")), Strings.Get("TodoOrderByWeight"));
+            await Flush();
+            var visualIds = Rows().Select(row => (string)row.Tag).ToArray();
+            var preview = TodoEdgeCapsulePreviewProvider.CaptureSnapshot(paper, controller.State.AutoMoveCompletedTodosToBottom);
+            Require(Rows().First().Tag as string == "plan-main" &&
+                    paper.Items.Select(item => item.Id).SequenceEqual(["plan-main", "plan-second", "plan-third", "plan-blank"]) &&
+                    preview.Items.Select(item => item.Id).SequenceEqual(visualIds),
+                "weighted view and edge preview did not share order, or display sorting rewrote the manual list");
+            var handle = Descendants(Rows().First(row => row.Tag as string == "plan-main")).OfType<Border>()
+                .Single(border => Equals(border.ToolTip, Strings.Get("TodoWeightedDragExplanation")));
+            Require(Equals(handle.ToolTip, Strings.Get("TodoWeightedDragExplanation")), "weighted drag has no explanation");
+            await Point(window, handle);
+            LifecycleInput.LeftClick();
+            await Flush();
+            Require(Part(window, "_todoDrag") == null, "weighted mode started a manual drag");
+
+            more.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Until(() => more.ContextMenu?.IsOpen == true, "paper more menu for manual order");
+            opened = more.ContextMenu;
+            Click(Item(opened!, Strings.Get("TodoDisplayOrder")), Strings.Get("TodoOrderManual"));
+            await Flush();
+            Require(Rows().Select(row => row.Tag as string).SequenceEqual(["plan-main", "plan-second", "plan-third", "plan-blank"]),
+                "manual mode did not restore the untouched manual order");
+            Console.WriteLine("PASS Todo planning menus: quadrants, dated presets, calendar, markers, metadata-only rows, weighted/manual UI and preview");
+        }
+        finally
+        {
+            TodoPlanDialog.CalendarPickerForTests = null;
+            if (opened != null) opened.IsOpen = false;
+        }
+
+        PaperItem Current(string id) => paper.Items.Single(item => item.Id == id);
+        List<Border> Rows() => (List<Border>)Part(window, "_todoRows");
+        Dictionary<string, TodoTextBox> Editors() => (Dictionary<string, TodoTextBox>)Part(window, "_todoEditors");
+        Border? Marker(string id, string tag) => Descendants(Rows().Single(row => row.Tag as string == id))
+            .OfType<Border>().SingleOrDefault(border => Equals(border.Tag, tag));
+
+        async Task<ContextMenu> OpenMenu(TodoTextBox editor)
+        {
+            if (opened != null) opened.IsOpen = false;
+            LifecycleInput.Focus(window, editor);
+            await Flush();
+            // Pixel hit-testing alone does not establish foreground keyboard ownership.
+            var point = editor.PointToScreen(new Point(editor.ActualWidth / 2, editor.ActualHeight / 2));
+            await Until(() => LifecycleInput.IsMouseTarget(window, point), "planning keyboard target");
+            await Until(() =>
+                window.IsActive &&
+                ReferenceEquals(Keyboard.FocusedElement, editor) &&
+                GetForegroundWindow() == new WindowInteropHelper(window).Handle,
+                "planning keyboard foreground focus");
+            LifecycleInput.KeyChord(0x5D);
+            await Until(() => editor.ContextMenu?.IsOpen == true, "planning context menu");
+            opened = editor.ContextMenu;
+            await Flush();
+            return opened!;
+        }
+
+        void Click(MenuItem parent, string? header, int? childIndex = null)
+        {
+            var action = childIndex.HasValue
+                ? parent.Items.OfType<MenuItem>().ElementAt(childIndex.Value)
+                : header == null
+                    ? parent
+                    : parent.Items.OfType<MenuItem>().Single(item => Header(item) == header ||
+                        Header(item)!.StartsWith(header + " · ", StringComparison.CurrentCulture));
+            if (opened != null) opened.IsOpen = false;
+            action.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        }
+
+        string QuadrantHeader(TodoQuadrant quadrant) => Strings.Get(quadrant switch
+        {
+            TodoQuadrant.ImportantUrgent => "TodoQuadrantImportantUrgent",
+            TodoQuadrant.ImportantNotUrgent => "TodoQuadrantImportantNotUrgent",
+            TodoQuadrant.NotImportantUrgent => "TodoQuadrantNotImportantUrgent",
+            _ => "TodoQuadrantNotImportantNotUrgent"
+        });
+    }
+
+    private static async Task ClickMarker(PaperWindow window, Border marker)
+    {
+        await Point(window, marker);
+        LifecycleInput.LeftClick();
+        await Until(() => marker.ContextMenu?.IsOpen == true, "metadata marker menu");
+    }
+
+    private static async Task Point(PaperWindow window, FrameworkElement element)
+    {
+        window.UpdateLayout();
+        await Flush();
+        var point = element.PointToScreen(new Point(element.ActualWidth / 2, element.ActualHeight / 2));
+        await Until(() => LifecycleInput.IsMouseTarget(window, point), "planning pointer target");
+        LifecycleInput.MoveCursor(point);
+        await Flush();
     }
 
     internal static async Task RunBindings(
@@ -377,9 +645,20 @@ internal static class TodoContextMenuChecks
         await Flush();
         Require(button.IsVisible, "association button is not reachable");
         var point = button.PointToScreen(new Point(button.ActualWidth / 2, button.ActualHeight / 2));
-        await Until(() => LifecycleInput.IsMouseTarget(window, point), "binding button HWND is ready");
+        await Until(() => LifecycleInput.IsMouseTarget(window, point),
+            $"binding button HWND is ready; initial={point}, " +
+            $"current={button.PointToScreen(new Point(button.ActualWidth / 2, button.ActualHeight / 2))}, " +
+            $"visible={button.IsVisible}, hitTest={button.IsHitTestVisible}, active={window.IsActive}, " +
+            $"captured={System.Windows.Input.Mouse.Captured?.GetType().FullName ?? "null"}, " +
+            LifecycleInput.DescribeNativeInputTarget(window, point));
         LifecycleInput.MoveCursor(point);
-        await Until(() => button.IsMouseOver, "native cursor reaches the association button");
+        await Until(() => button.IsMouseOver,
+            $"native cursor reaches the association button; initial={point}, " +
+            $"current={button.PointToScreen(new Point(button.ActualWidth / 2, button.ActualHeight / 2))}, " +
+            $"actualCursor={WindowNative.TryGetCursorScreenPosition(out var cursor)},{cursor}, " +
+            $"mouseOver={System.Windows.Input.Mouse.DirectlyOver?.GetType().FullName ?? "null"}, " +
+            $"visible={button.IsVisible}, enabled={button.IsEnabled}, hitTest={button.IsHitTestVisible}, " +
+            $"opacity={button.Opacity}, windowActive={window.IsActive}, position={window.Left},{window.Top}");
     }
 
     private static async Task<ContextMenu> OpenBindingMenu(PaperWindow window, Button button)
@@ -400,6 +679,7 @@ internal static class TodoContextMenuChecks
     [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hwnd, int command);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hwnd, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
 
     private static void AssertSingleItemMenu(ContextMenu menu)
     {
@@ -407,7 +687,7 @@ internal static class TodoContextMenuChecks
         Item(menu, Strings.Get("MenuDeleteItem"));
     }
 
-    private static MenuItem Item(ContextMenu menu, string header) =>
+    private static MenuItem Item(ItemsControl menu, string header) =>
         menu.Items.OfType<MenuItem>().SingleOrDefault(item => Header(item) == header) ??
         throw new InvalidOperationException("Missing context menu action: " + header);
 
@@ -491,20 +771,42 @@ internal static class LifecycleInput
         WindowFromPoint(new NativePoint { X = (int)Math.Round(point.X), Y = (int)Math.Round(point.Y) }) ==
         new WindowInteropHelper(window).Handle;
 
+    internal static string DescribeNativeInputTarget(PaperWindow window, Point point)
+    {
+        var expected = new WindowInteropHelper(window).Handle;
+        var hit = WindowFromPoint(new NativePoint { X = (int)Math.Round(point.X), Y = (int)Math.Round(point.Y) });
+        var foreground = GetForegroundWindow();
+        GetWindowThreadProcessId(hit, out var hitPid);
+        GetWindowThreadProcessId(foreground, out var foregroundPid);
+        var root = GetAncestor(hit, 2);
+        string Name(uint id)
+        {
+            try { using var process = Process.GetProcessById((int)id); return process.ProcessName; }
+            catch { return "?"; }
+        }
+        return $"point={point.X:F1},{point.Y:F1}, expected=0x{expected:X}, hit=0x{hit:X}, " +
+               $"hitRoot=0x{root:X}, hitProcess={hitPid}:{Name(hitPid)}, " +
+               $"foreground=0x{foreground:X}, foregroundProcess={foregroundPid}:{Name(foregroundPid)}, " +
+               $"active={window.IsActive}";
+    }
+
+
     internal static void RightClick()
     {
         Send([new Input { Type = 0, Data = new InputData { Mouse = new MouseInput { Flags = 0x0008 } } },
             new Input { Type = 0, Data = new InputData { Mouse = new MouseInput { Flags = 0x0010 } } }]);
     }
 
+    internal static void LeftClick() => Send(
+    [
+        new Input { Type = 0, Data = new InputData { Mouse = new MouseInput { Flags = 0x0002 } } },
+        new Input { Type = 0, Data = new InputData { Mouse = new MouseInput { Flags = 0x0004 } } }
+    ]);
+
     internal static void DoubleClick()
     {
-        var click = new[]
-        {
-            new Input { Type = 0, Data = new InputData { Mouse = new MouseInput { Flags = 0x0002 } } },
-            new Input { Type = 0, Data = new InputData { Mouse = new MouseInput { Flags = 0x0004 } } }
-        };
-        Send(click.Concat(click).ToArray());
+        LeftClick();
+        LeftClick();
     }
 
     internal static void Text(string value) => Send(value.SelectMany(character => new[]
@@ -547,7 +849,14 @@ internal static class LifecycleInput
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr window);
     [DllImport("user32.dll")]
+    private static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr window, uint flags);
+    [DllImport("user32.dll")]
     private static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll")]
     private static extern IntPtr WindowFromPoint(NativePoint point);
+
 }

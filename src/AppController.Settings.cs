@@ -127,6 +127,7 @@ public sealed partial class AppController
             (ColorSchemes.Forest, Strings.Get("ColorSchemeForest")),
             (ColorSchemes.Rose, Strings.Get("ColorSchemeRose")),
             (ColorSchemes.IceBlue, Strings.Get("ColorSchemeIceBlue")),
+            (ColorSchemes.Tech, Strings.Get("ColorSchemeTech")),
             (ColorSchemes.Neutral, Strings.Get("ColorSchemeNeutral"))
         };
 
@@ -1555,6 +1556,7 @@ public sealed partial class AppController
         };
 
         leftColumn.Children.Add(SettingsSectionLabel(Strings.Get("SettingsDisplay")));
+        leftColumn.Children.Add(BuildSettingsLiveRegion("appearance.tech_theme", CreateTechThemeCard));
         leftColumn.Children.Add(WrapWithHint(SettingsFieldLabel(Strings.Get("TrayThemeMode")), "TipThemeMode"));
         leftColumn.Children.Add(CreateThemeSegmentSelector());
         leftColumn.Children.Add(WrapWithHint(SettingsFieldLabel(Strings.Get("SettingsColorScheme")), "TipColorScheme"));

@@ -227,11 +227,13 @@ internal sealed partial class PaperCommandService
         if (request.Text == null &&
             !request.Done.HasValue &&
             !request.Order.HasValue &&
-            !request.UpdateLinkedPaper)
+            !request.UpdateLinkedPaper &&
+            !request.Quadrant.HasValue &&
+            !request.UpdatePlan)
         {
             throw Error(
                 "invalid_params",
-                "Provide text, done, order and/or updateLinkedPaper.");
+                "Provide text, done, order, quadrant, updateLinkedPaper and/or updatePlan.");
         }
 
         var paper = RequirePaper(
@@ -241,6 +243,17 @@ internal sealed partial class PaperCommandService
         var item = RequireTodo(
             paper,
             RequiredId(request.TodoId, "todoId"));
+        if (request.Quadrant.HasValue)
+        {
+            ValidateQuadrant(request.Quadrant.Value);
+        }
+        var (plannedDate, plannedByWeek) = request.UpdatePlan
+            ? NormalizePlan(request.PlannedDate, request.PlannedByWeek)
+            : (item.PlannedDate, item.PlannedDate.HasValue && item.PlannedByWeek);
+        var quadrantChanged = request.Quadrant.HasValue &&
+            request.Quadrant.Value != (int)item.Quadrant;
+        var planChanged = request.UpdatePlan &&
+            (item.PlannedDate != plannedDate || item.PlannedByWeek != plannedByWeek);
         var text = request.Text == null
             ? null
             : RequiredText(
@@ -273,7 +286,9 @@ internal sealed partial class PaperCommandService
         if (!textChanged &&
             !doneChanged &&
             !orderChanged &&
-            !linkedPaperChanged)
+            !linkedPaperChanged &&
+            !quadrantChanged &&
+            !planChanged)
         {
             return new TodoMutationResult(paper.Id, item.Id);
         }
@@ -298,6 +313,15 @@ internal sealed partial class PaperCommandService
             if (request.UpdateLinkedPaper)
             {
                 item.LinkPaper(linkedPaperId);
+            }
+            if (quadrantChanged)
+            {
+                item.Quadrant = (TodoQuadrant)request.Quadrant!.Value;
+            }
+            if (planChanged)
+            {
+                item.PlannedDate = plannedDate;
+                item.PlannedByWeek = plannedByWeek;
             }
             if (requestedOrder.HasValue)
             {
@@ -537,7 +561,10 @@ internal sealed partial class PaperCommandService
                 Text = input.Text,
                 Done = input.Done,
                 Order = paper.Items.Count,
-                ReminderAt = input.Done ? null : input.ReminderAt
+                ReminderAt = input.Done ? null : input.ReminderAt,
+                Quadrant = (TodoQuadrant)input.Quadrant,
+                PlannedDate = input.PlannedDate,
+                PlannedByWeek = input.PlannedDate.HasValue && input.PlannedByWeek
             };
             item.LinkPaper(linkedPaperId);
             paper.Items.Add(item);
@@ -598,8 +625,27 @@ internal sealed partial class PaperCommandService
                     "A completed todo cannot start with a reminder.");
             }
             ValidateReminder(input.ReminderAt);
+            ValidateQuadrant(input.Quadrant);
+            _ = NormalizePlan(input.PlannedDate, input.PlannedByWeek);
             _ = NormalizeLinkedPaper(input.LinkedPaperId, sourcePaperId);
         }
+    }
+
+    private static void ValidateQuadrant(int quadrant)
+    {
+        if (quadrant is < 0 or > 4)
+            throw Error("invalid_params", "quadrant must be between 0 and 4.");
+    }
+
+    private static (DateOnly? PlannedDate, bool PlannedByWeek) NormalizePlan(
+        DateOnly? plannedDate,
+        bool plannedByWeek)
+    {
+        if (!plannedDate.HasValue)
+            return (null, false);
+        if (plannedByWeek && plannedDate.Value.DayOfWeek != DayOfWeek.Monday)
+            throw Error("invalid_params", "A week plan's plannedDate must be the Monday of that week.");
+        return (plannedDate, plannedByWeek);
     }
 
     private string? NormalizeLinkedPaperUpdate(UpdateTodoRequest request) =>

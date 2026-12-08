@@ -100,6 +100,8 @@ internal static partial class Program
         legacy.Remove("topBarShortcutOrder");
         legacy.Remove("topBarPinnedCount");
         ActiveBody(legacy, 0)["bodyProviderId"] = CodexMcpPermission.PluginId;
+        legacy["papers"]![0]!["isVisible"] = false;
+        legacy.Remove("disabledPluginIds");
         s.Write(legacy);
         var reload = s.Store.ReloadExternalState(2);
         Require(reload.State != null &&
@@ -107,6 +109,19 @@ internal static partial class Program
             reload.State.TopBarShortcutOrder.Contains(PaperTopBarShortcuts.ExternalEditor) &&
             reload.State.TodoTopBarShortcuts == null && reload.State.NoteTopBarShortcuts == null,
             "explicit reload discarded legacy top-bar selections");
+        Require(reload.State.DisabledPluginIds.SequenceEqual([CodexMcpPermission.PluginId]) &&
+            reload.State.Papers[0].BodyProviderId == CodexMcpPermission.PluginId &&
+            !reload.State.Papers[0].IsVisible,
+            "legacy default-off migration must preserve the old hidden Codex prompt paper");
+        var explicitChoices = (JsonObject)legacy.DeepClone();
+        explicitChoices["disabledPluginIds"] = new JsonArray("another.plugin");
+        s.Write(explicitChoices);
+        var restored = s.Store.Load();
+        Require(restored.DisabledPluginIds.SequenceEqual(["another.plugin"]) &&
+            restored.Papers[0].BodyProviderId == CodexMcpPermission.PluginId &&
+            !restored.Papers[0].IsVisible,
+            "an existing plugin-enablement choice must not be overwritten by new defaults");
+        s.Write(legacy);
 
         var baseline = legacy.ToJsonString();
         var memory = reload.State!;
@@ -118,8 +133,11 @@ internal static partial class Program
         Require(preview.State != null &&
             preview.State.TopBarShortcutOrder.Contains(PaperTopBarShortcuts.NewTodo) &&
             preview.State.TopBarShortcutOrder.Contains(PaperTopBarShortcuts.ExternalEditor) &&
-            preview.State.Papers[0].Title == "local" && preview.State.Papers[0].Content == "external",
-            "three-way merge did not migrate legacy shortcut values consistently");
+            preview.State.DisabledPluginIds.SequenceEqual([CodexMcpPermission.PluginId]) &&
+            preview.State.Papers[0].Title == "local" && preview.State.Papers[0].Content == "external" &&
+            preview.State.Papers[0].BodyProviderId == CodexMcpPermission.PluginId &&
+            !preview.State.Papers[0].IsVisible,
+            "three-way merge must consistently migrate defaults without losing legacy plugin content");
     }
 
     private static void MergeLoweredTitleLimitPreservesUnchangedTitle()

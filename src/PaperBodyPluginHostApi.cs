@@ -387,7 +387,10 @@ internal sealed partial class PaperBodyPluginHostApi :
             LinkedPaperId = canReadTodos ? value.LinkedPaperId : null,
             LinkedPath = canReadTodos ? value.LinkedPath : null,
             ReminderAt = canReadTodos ? value.ReminderAt : null,
-            ReminderTriggered = canReadTodos && value.ReminderTriggered
+            ReminderTriggered = canReadTodos && value.ReminderTriggered,
+            Quadrant = canReadTodos ? value.Quadrant : 0,
+            PlannedDate = canReadTodos ? value.PlannedDate : null,
+            PlannedByWeek = canReadTodos && value.PlannedByWeek
         };
 
     private T Invoke<T>(Func<T> action)

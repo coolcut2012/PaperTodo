@@ -26,9 +26,17 @@ tests/PaperTodo.DataReloadChecks/bin/Release/net10.0-windows10.0.17763.0/win-x64
 ./tools/testing/Run-Checks.ps1 -Group diagnostics
 ./tools/testing/Run-Checks.ps1 -Group visual
 
+# 单个生命周期用例；不需要执行整组。
+./tools/testing/Run-Checks.ps1 -Group regression -Project LifecycleChecks -Case default-capsules
+
+# MicaChecks 中一页独立的原生输入与菜单检查；不启动其他窗口测试。
+./tools/testing/Run-Checks.ps1 -Group visual -Project MicaChecks -Case menus
+
 # 全部已登记的正确性检查；不包含性能基准工具。
 ./tools/testing/Run-Checks.ps1 -Group all
 ```
+
+`-Case` 只用于单个 `LifecycleChecks` 或 `MicaChecks`；省略时照常运行所选项目的完整登记检查。可用宿主的 `--list-cases` 查看可选取值。使用 `-Case` 时只报告实际执行的用例或 Mica 分组，不把其余未运行项计为通过。
 
 `-Project` 只缩小 `-Group` 的范围，不偷偷加入其他组。未知名称或选错分组会报错，不能以零项执行冒充通过。`-Group all -Project EdgeTitleChecks` 会执行其已登记的 Release 与 Debug 配置；只需某个配置时选择对应组。插件示例可用 `-Group plugins -Project plugin-samples` 单独运行。
 

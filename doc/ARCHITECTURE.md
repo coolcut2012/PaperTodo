@@ -178,6 +178,8 @@ PaperTodo 不提供插件热重载入口。插件 manifest、DLL、Web body/mini
 - 隐藏保留对象，仅改变可见性。
 - 折叠仍是可见纸片，只切换到 capsule presentation。
 
+`DefaultCapsuleLayoutApplied` 是每个工作区的本地布局迁移标记。缺少该字段的旧文档在普通启动时只显示第一张 Todo 的胶囊，其他纸片保留数据但默认隐藏，并清空旧的整队收起状态；标记设置后，后续显式布局不在每次启动时重置。
+
 普通窗口 `X/Y/Width/Height` 与 Edge Capsule 的 queue / expanded recovery geometry 不是同一套状态，不能由 parked/hidden shell 相互覆盖。
 
 Edge 展开记忆保留原有窗口 DIP 字段，并用可选 `DeepCapsuleExpandedDpiScale` 记录捕获时的 HWND 缩放；队列 monitor/side 只标识记忆归属。恢复先还原物理矩形选屏，再以目标屏 DPI 计算尺寸，通过原生窗口边界和既有布局确认完成回位。旧数据缺少缩放信息时沿用系统 DPI 的兼容解释，不猜测其原屏幕；下一次真实展开窗口保存后补齐。
@@ -190,7 +192,13 @@ Edge 展开记忆保留原有窗口 DIP 字段，并用可选 `DeepCapsuleExpand
 
 待办行的删除、末行空占位和连续 `Order` 由 `TodoRules.RemoveItems` 统一处理，界面与外部命令复用同一模型规则。界面保留编辑提交、撤销、焦点和动画职责，外部命令保留同步保存及失败回滚；仅用于判断关联变化的比较保存旧关联 ID 集合，撤销历史和事务回滚仍使用完整快照。
 
-主数据写入成功后，由保存完成路径分别触发图片缓存回收、已删除纸片的插件文件清理和 Runtime 成员同步；后两者不再借用对方的入口。这些后续操作失败不得将已成功的主数据写入改判为保存失败。删除纸片后清除 Todo 撤销/重做历史中的关联，属于实体删除边界，不属于插件文件删除队列；用户删除、外部命令删除及成功应用的显式重载/合并共用此边界。
+`PaperItem` 还持有 `Quadrant`、可选 `PlannedDate` 和 `PlannedByWeek`。`Unspecified` 与用户明确选择的第四象限是不同状态；旧数据缺字段时保留未分类和无计划。日计划使用本地 `DateOnly`，整周计划只保存该周周一并按需要派生周日，不转换为 UTC 瞬间，不沿用 `ReminderAt` 的通知时间、清理或调度语义。`PaperData.AutoSortTodosByWeight` 是纸级显示偏好，标签页共享；缺省仍为手动顺序。
+
+`TodoPlanningRules` 负责日历周计算、固定权重和元数据规范化；`TodoRules.OrderForDisplay` 是非破坏性的显示投影。权重视图依次组合既有的完成置底策略、象限权重、计划日期、原手动 `Order` 和确定性的 ID tie-break，不修改底层 `_paper.Items` 或任何 `Order`，也不因此写入撤销历史或产生外部 `Order` 事件。计划日期与按周粒度在显式三方合并中作为一个逻辑变更处理，不能拼出跨侧混合值。
+
+完整纸片、键盘视觉导航、选择范围和边缘预览的 Todo 列表复用同一显示投影；`AutoMoveCompletedTodosToBottom` 的生效值由 `PaperWindow` 当前状态捕获到预览 context。预览不持有另一套比较器或状态设置。创建、粘贴、删除、显式手动拖拽、完成策略和撤销恢复仍基于底层手动次序；`NormalizeOrders` 不按权重重新排列数组。
+
+主数据写入成功后，由保存完成路径分别触发图片缓存回收、已删除纸片的插件文件清理和 Runtime 成员同步；后两者不再借用对方的入口。这些后续操作失败不得将已成功的主数据写入改判为保存失败。删除纸片后清除 Todo 撤销/重做历史中的关联，属于实体删除边界，不属于插件文件删除队列；用户删除、插件/MCP 删除及成功应用的显式重载/合并共用此边界。
 
 主胶囊窗口的销毁只退出当前呈现，不清空队列的持久化收起选择。隐藏队列后再显示保留该选择；显式关闭胶囊/主胶囊功能及清理已不存在的队列，仍由相应的设置和队列逻辑修改持久化状态。
 
@@ -224,6 +232,8 @@ Markdown 中的 Note 图片只通过 PaperTodo 内部 `i:` asset URI 引用宿�
 
 插件 settings、Runtime state 与 per-paper state 由 `PaperBodyPluginDataStore` 独立保存在每个 provider 的普通 JSON 文件，不塞回 `data.json`。文件不存在才使用默认状态；已有文件读取失败则原样报告失败，不缓存空数据、不切换恢复文件。保存沿用写临时文件再替换的一次写入完整性。后台保存只在数据锁内捕获各 provider 的版本与独立快照，序列化和写盘在锁外由单一写入通道串行完成；旧快照的完成或失败不清除后续修改，也不消耗后续修改的重试预算。删除纸片时立即移除内存中的插件附属状态，再进入相同的延迟保存流程。普通用户退出在拆除运行态前检查已脏插件数据是否能保存；失败保留缓存并取消退出。系统退出/崩溃先发布共享停止信号，后续排队/最终刷新不得发起写入；现有正在持有写入门的调用可结束清理。插件自己的备份、恢复或数据库由插件管理，宿主不为其维护第二数据路径。旧恢复文件不再自动选用，也不自动删除或迁移。插件页和快捷键注册使用已有的局部错误展示/失败状态，不让单个插件的数据错误终止其他插件配置。
 核心 `data.json` 保存只同步 PaperTodo 自己的内置 Markdown 编辑状态；第三方 `IPaperBodySession.Commit()` 仍是正文生命周期的 best-effort 回调，不作为核心保存或其他纸片外部写入的全局保存钩子。
+
+`AppState.DisabledPluginIds` 由宿主插件启停入口拥有，统一限制 Body、Runtime、全局快捷键和 `startupPaper`。仓库自带的 Codex CLI Bridge 示例默认列入停用名单；旧文档在没有 `disabledPluginIds` 字段时沿用新默认，已有列表（包括空列表）继续保留。停用不删除 Paper、插件设置或 Runtime state，已保存用户在「设置 → 插件」中的启用操作取消默认屏蔽；不为插件启用状态建立第二份插件数据。
 
 
 ### 4.5 固定编号工作区
@@ -445,7 +455,7 @@ Free queues extend the existing queue identity with an optional persisted instan
 
 跨队列/脱墙拖拽使用独立、进程级复用的 `EdgeCapsuleDragWindow`，不把 docked host 变形成自由 floating pill。
 
-开启 collapse-all master 时，每个队列的 `MasterCapsuleWindow` 占 slot 0，只拥有自身 presentation/gesture，不持有真实 paper 的第二套 presenter state。主胶囊纵向拖动仍只改变该队列的起始高度；横向脱墙后由 controller 建立一次 queue transfer，成员临时 retract，并租用同一个进程级 `EdgeCapsuleDragWindow` 作为普通 `FloatingFree` 外观。普通胶囊与主胶囊共用浮层的 Render 准备、原生拖动及目标就绪后的 flush/cover 释放；各自 owner 保留单纸片 presenter 或整队业务。队列提交先完成当前布局计划与旧 master 清理，再进入可重入的目标呈现边界；已提交事务不再取消仍由调用方持有的浮层 lease。松手只原子更新起拖时实际占槽成员的 monitor/edge、队列起始高度与 collapse 状态，再回到正常 arrange；隐藏或不占槽的纸片保留原队列身份与配置。事务捕获源队列的持久 monitor 别名，提交前重新核对逻辑成员和顺序；成员变化则取消，不把显示器断连后的 live fallback 或临时 retract 当成成员变化。取消恢复手势按下时起始高度的数值与缺省状态；master 本身不变成 Paper，也不新增 presenter authority。
+开启 collapse-all master 且队列至少有两个成员时，每个队列的 `MasterCapsuleWindow` 占 slot 0，只拥有自身 presentation/gesture，不持有真实 paper 的第二套 presenter state。主胶囊纵向拖动仍只改变该队列的起始高度；横向脱墙后由 controller 建立一次 queue transfer，成员临时 retract，并租用同一个进程级 `EdgeCapsuleDragWindow` 作为普通 `FloatingFree` 外观。普通胶囊与主胶囊共用浮层的 Render 准备、原生拖动及目标就绪后的 flush/cover 释放；各自 owner 保留单纸片 presenter 或整队业务。队列提交先完成当前布局计划与旧 master 清理，再进入可重入的目标呈现边界；已提交事务不再取消仍由调用方持有的浮层 lease。松手只原子更新起拖时实际占槽成员的 monitor/edge、队列起始高度与 collapse 状态，再回到正常 arrange；隐藏或不占槽的纸片保留原队列身份与配置。事务捕获源队列的持久 monitor 别名，提交前重新核对逻辑成员和顺序；成员变化则取消，不把显示器断连后的 live fallback 或临时 retract 当成成员变化。取消恢复手势按下时起始高度的数值与缺省状态；master 本身不变成 Paper，也不新增 presenter authority。
 
 ### 6.4 WPF 与 DirectComposition
 

@@ -24,7 +24,7 @@
       "type": "boolean",
       "name": "Enable on startup",
       "description": "Automatically create a hidden Codex CLI plugin paper to keep the global todo and top-bar actions available.",
-      "default": true,
+      "default": false,
       "quick": true
     },
     {

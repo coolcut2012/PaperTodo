@@ -91,7 +91,9 @@ public enum TodoChangedFields
     Order = 1 << 2,
     Reminder = 1 << 3,
     LinkedPaper = 1 << 4,
-    LinkedPath = 1 << 5
+    LinkedPath = 1 << 5,
+    Quadrant = 1 << 6,
+    Plan = 1 << 7
 }
 
 public sealed record PaperTodoEventMetadata(
@@ -129,6 +131,15 @@ public sealed record TodoSnapshot(
 
     /// <summary>API 2.2: the occurrence was completed by host presentation or plugin suppression. This is not a plugin display receipt.</summary>
     public bool ReminderTriggered { get; init; }
+
+    /// <summary>API 2.6: 0 is unspecified; 1 through 4 identify the four todo quadrants.</summary>
+    public int Quadrant { get; init; }
+
+    /// <summary>API 2.6: the local calendar plan, or null when no plan is set. A week plan stores its Monday.</summary>
+    public DateOnly? PlannedDate { get; init; }
+
+    /// <summary>API 2.6: distinguishes a week plan from a single-day plan; meaningless without PlannedDate.</summary>
+    public bool PlannedByWeek { get; init; }
 }
 
 public sealed record NoteSnapshot(
@@ -208,6 +219,12 @@ public sealed record TodoCreateItem
     public bool Done { get; init; }
     public string? LinkedPaperId { get; init; }
     public DateTimeOffset? ReminderAt { get; init; }
+    /// <summary>API 2.6: 0 is unspecified; 1 through 4 identify the four todo quadrants.</summary>
+    public int Quadrant { get; init; }
+    /// <summary>API 2.6: an optional local calendar date; a week plan must supply its Monday.</summary>
+    public DateOnly? PlannedDate { get; init; }
+    /// <summary>API 2.6: true for a week plan, false for a day plan. Null PlannedDate clears this flag.</summary>
+    public bool PlannedByWeek { get; init; }
 }
 
 public sealed record CreatePaperRequest
@@ -234,6 +251,14 @@ public sealed record UpdateTodoRequest
     public int? Order { get; init; }
     public bool UpdateLinkedPaper { get; init; }
     public string? LinkedPaperId { get; init; }
+    /// <summary>API 2.6: null preserves the quadrant, 0 clears it, and 1 through 4 select a quadrant.</summary>
+    public int? Quadrant { get; init; }
+    /// <summary>API 2.6: when true, PlannedDate and PlannedByWeek replace the plan atomically; a null date clears both.</summary>
+    public bool UpdatePlan { get; init; }
+    /// <summary>API 2.6: ignored unless UpdatePlan is true; a week plan must supply its Monday.</summary>
+    public DateOnly? PlannedDate { get; init; }
+    /// <summary>API 2.6: ignored unless UpdatePlan is true.</summary>
+    public bool PlannedByWeek { get; init; }
 }
 
 public sealed record SetTodoReminderRequest

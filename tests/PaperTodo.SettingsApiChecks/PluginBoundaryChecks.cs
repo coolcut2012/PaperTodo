@@ -11,6 +11,7 @@ internal static partial class Program
 {
     private static async Task PluginBoundaryBehavior(AppController c, PaperData owner, PaperData note, PaperData todo)
     {
+        await DefaultDisabledPluginDoesNotStartOrContribute(c, owner, todo);
         DeferredPluginEnablementDoesNotAttachEarly(c);
         StartingPluginRuntimeIsDisposedOnRemoval(c);
         ReadsAndNotificationsDoNotCommitOrReplaceBodies(c, owner, note, todo);
@@ -19,9 +20,90 @@ internal static partial class Program
         PopupThemeNotificationsFollowAppearance(c);
         ExtendedComponentBoundaryBehavior(c);
         CreationOwnsInitialTodoFields(c, note);
+        TodoMetadataContracts(c, note);
         PartialReminderDeliveryKeepsUnsurfacedItemsPending(c);
         await InitialRuntimeFailureDoesNotRetry(c);
         await InitialRuntimeFailureDoesNotRetry(c, bottomBar: true);
+    }
+
+    private static async Task DefaultDisabledPluginDoesNotStartOrContribute(
+        AppController c, PaperData owner, PaperData todo)
+    {
+        const string id = CodexMcpPermission.PluginId;
+        var registry = c.PaperBodyPlugins;
+        var descriptors = ReadField<Dictionary<string, PaperBodyPluginDescriptor>>(registry, "_descriptors");
+        var loaded = ReadField<IDictionary>(registry, "_loadedNativeByDirectory");
+        var path = Path.Combine(AppContext.BaseDirectory, "plugins", id);
+        var manifest = new PaperBodyPluginManifest
+        {
+            Id = id, Kind = "native", ApiVersion = "2.1", Capabilities = ["runtime"], DirectoryPath = path,
+            Permissions = [PaperTodoPermissionNames.TodosRead],
+            StartupPaper = new PaperBodyPluginStartupManifest
+            {
+                EnabledSetting = "autoStart", InstanceKey = "default", Title = "Codex CLI", Presentation = "hidden"
+            }
+        };
+        var descriptor = new PaperBodyPluginDescriptor(id, "Codex CLI Bridge", "", new Version(1, 0), manifest.ApiVersion, 1,
+            PaperBodyPluginKind.Native, PaperBodyCapabilities.None, manifest.Permissions.ToHashSet(StringComparer.Ordinal),
+            path, path, "fixture", typeof(BoundaryRuntimePlugin), manifest);
+        var loadedType = typeof(PaperBodyPluginRegistry).GetNestedType("LoadedNativePlugin", BindingFlags.NonPublic)!;
+        var paper = new PaperData
+        {
+            Id = "codex-default-off-paper", Type = PaperTypes.Note, BodyProviderId = id,
+            StartupOwnerPluginId = id, StartupInstanceKey = "default", Content = "preserve this prompt", IsVisible = false
+        };
+        Check(!descriptors.ContainsKey(id) && !loaded.Contains(path), "The isolated fixture must not load an installed Codex plugin.");
+        descriptors[id] = descriptor;
+        loaded[path] = Activator.CreateInstance(loadedType, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
+            null, [path, descriptor, null], null)!;
+        Check(c.State.DisabledPluginIds.SequenceEqual([id]), "A new state must default the optional Codex integration off.");
+        c.State.Papers.Add(paper);
+        try
+        {
+            BoundaryRuntimePlugin.Fail = false;
+            BoundaryRuntimePlugin.Starts = 0;
+            Invoke(c, "EnsurePluginStartupPapers", new object[] { new[] { descriptor } });
+            c.EnablePluginRuntimeReconciliation();
+            await PresentationSettle();
+            var slots = ReadField<IDictionary>(c, "_pluginRuntimeSlots");
+            Check(BoundaryRuntimePlugin.Starts == 0 && !slots.Contains(id) &&
+                c.GetPluginTopBarRenderState(owner.Id).Actions.All(action => action.ProviderId != id) &&
+                c.GetPluginTodoActions(todo.Id, todo.Items[0].Id).All(action => action.ProviderId != id) &&
+                c.State.Papers.Count(candidate => candidate.StartupOwnerPluginId == id) == 1 &&
+                paper.Content == "preserve this prompt",
+                "Default-off must suppress Runtime, global top-bar/Todo actions and startupPaper without deleting its old paper.");
+
+            BoundaryRuntimePlugin.Configure = context =>
+            {
+                context.GlobalTopBar.SetActionHandler(_ => { });
+                context.GlobalTopBar.SetActions([new PaperTopBarAction { Id = "send-codex", Icon = PaperTopBarIcon.Character(">_"), ToolTip = "Send to Codex" }]);
+                context.TodoActions.SetActionHandler(_ => { });
+                context.TodoActions.SetActions(todo.Id, todo.Items[0].Id, [new PaperTodoAction { Id = "send-codex", Icon = PaperTopBarIcon.Character(">_"), Text = "Codex" }]);
+            };
+            Invoke(c, "SetPluginEnabled", id, true);
+            await PresentationSettle();
+            Check(slots.Contains(id) && BoundaryRuntimePlugin.Starts == 1 &&
+                c.GetPluginTopBarRenderState(owner.Id).Actions.Any(action => action.ProviderId == id && action.Action.Id == "send-codex") &&
+                c.GetPluginTodoActions(todo.Id, todo.Items[0].Id).Any(action => action.ProviderId == id && action.Action.Id == "send-codex") &&
+                !c.State.DisabledPluginIds.Contains(id),
+                "Explicit opt-in must start the same provider and expose its actual host-rendered contributions.");
+            Invoke(c, "SetPluginEnabled", id, false);
+            Check(!slots.Contains(id) &&
+                c.GetPluginTopBarRenderState(owner.Id).Actions.All(action => action.ProviderId != id) &&
+                c.GetPluginTodoActions(todo.Id, todo.Items[0].Id).All(action => action.ProviderId != id) &&
+                c.State.Papers.Contains(paper) && paper.Content == "preserve this prompt",
+                "Disabling the provider must remove real contributions while retaining its existing Paper content.");
+        }
+        finally
+        {
+            BoundaryRuntimePlugin.Configure = null;
+            Invoke(c, "SetPluginEnabled", id, false);
+            descriptors.Remove(id);
+            loaded.Remove(path);
+            c.State.Papers.Remove(paper);
+            c.ReconcilePluginRuntimes();
+            c.State.DisabledPluginIds.Remove(id);
+        }
     }
 
     private static void DeferredPluginEnablementDoesNotAttachEarly(AppController c)
@@ -476,6 +558,286 @@ internal static partial class Program
             { PaperId = paper.Id, Todos = [items[1]] }), "paper_links_disabled");
         Check(!c.State.EnableTodoPaperLinks, "Creation must not silently turn on the link feature.");
         c.State.EnableTodoPaperLinks = true;
+    }
+
+    private static void TodoMetadataContracts(AppController c, PaperData linked)
+    {
+        var monday = new DateOnly(2026, 12, 14);
+        var tuesday = new DateOnly(2026, 12, 15);
+        c.State.EnableTodoPaperLinks = true;
+        c.State.ExperimentalTodoReminders = false;
+        c.State.AutoClearCompletedTodos = false;
+        c.State.AutoMoveCompletedTodosToBottom = false;
+        c.State.McpEnabled = true;
+        c.State.McpAllowBlankWrites = true;
+        c.State.McpAllowFullWrites = false;
+        c.State.McpAllowDeletes = false;
+
+        using var api = new PaperBodyPluginHostApi(c, c.PaperCommands, null, "tests.todo-metadata",
+            [PaperTodoPermissionNames.PapersRead, PaperTodoPermissionNames.PapersCreate,
+                PaperTodoPermissionNames.TodosRead, PaperTodoPermissionNames.TodosAppend,
+                PaperTodoPermissionNames.TodosUpdate], () => true, () => true);
+        var created = api.CreatePaper(new CreatePaperRequest
+        {
+            Type = PaperTypes.Todo,
+            Show = false,
+            Todos =
+            [
+                new TodoCreateItem { Text = "legacy native" },
+                new TodoCreateItem
+                {
+                    Text = "native week",
+                    Quadrant = 1,
+                    PlannedDate = monday,
+                    PlannedByWeek = true
+                },
+                new TodoCreateItem
+                {
+                    Text = "native linked day",
+                    Quadrant = 4,
+                    PlannedDate = tuesday,
+                    LinkedPaperId = linked.Id
+                },
+                new TodoCreateItem { Text = "native no-date week flag", PlannedByWeek = true }
+            ]
+        });
+        var paper = c.State.Papers.Single(p => p.Id == created.PaperId);
+        Check(paper.Items[0].Quadrant == TodoQuadrant.Unspecified &&
+            paper.Items[0].PlannedDate == null && !paper.Items[0].PlannedByWeek,
+            "Missing native create metadata preserves legacy defaults.");
+        Check(paper.Items[1].Quadrant == TodoQuadrant.ImportantUrgent &&
+            paper.Items[1].PlannedDate == monday && paper.Items[1].PlannedByWeek &&
+            paper.Items[2].PlannedDate == tuesday && !paper.Items[2].PlannedByWeek,
+            "Native additive creation owns initial quadrant and day/week plans without reminders.");
+        var snapshot = api.ListTodos(paper.Id).Single(todo => todo.Id == paper.Items[1].Id);
+        Check(snapshot.Quadrant == 1 && snapshot.PlannedDate == monday && snapshot.PlannedByWeek,
+            "Native read snapshots expose the new additive fields.");
+
+        var appended = api.AppendTodos(new AppendTodosRequest
+        {
+            PaperId = paper.Id,
+            Todos = [new TodoCreateItem { Text = "Web target" }]
+        });
+        var targetId = appended.TodoIds.Single();
+        var originalCount = paper.Items.Count;
+        Throws<PaperTodoPluginException>(() => api.AppendTodos(new AppendTodosRequest
+        {
+            PaperId = paper.Id,
+            Todos = [new TodoCreateItem { Text = "bad quadrant", Quadrant = 5 }]
+        }), "invalid_params");
+        Throws<PaperTodoPluginException>(() => api.AppendTodos(new AppendTodosRequest
+        {
+            PaperId = paper.Id,
+            Todos = [new TodoCreateItem { Text = "bad week", PlannedDate = tuesday, PlannedByWeek = true }]
+        }), "invalid_params");
+        Check(paper.Items.Count == originalCount,
+            "Invalid native quadrant/week input fails before any item is appended.");
+        Throws<PaperTodoPluginException>(() => api.UpdateTodo(new UpdateTodoRequest
+        {
+            PaperId = paper.Id, TodoId = targetId, Quadrant = -1
+        }), "invalid_params");
+        Throws<PaperTodoPluginException>(() => api.UpdateTodo(new UpdateTodoRequest
+        {
+            PaperId = paper.Id, TodoId = targetId,
+            UpdatePlan = true, PlannedDate = tuesday, PlannedByWeek = true
+        }), "invalid_params");
+        var invalidTarget = paper.Items.Single(item => item.Id == targetId);
+        Check(invalidTarget.Quadrant == TodoQuadrant.Unspecified && invalidTarget.PlannedDate == null &&
+            !invalidTarget.PlannedByWeek, "Invalid existing-item metadata updates do not partially mutate the target.");
+        using (var appendOnly = new PaperBodyPluginHostApi(c, c.PaperCommands, null, "tests.append-only",
+            [PaperTodoPermissionNames.TodosAppend], () => true, () => true))
+        {
+            Throws<PaperTodoPluginException>(() => appendOnly.UpdateTodo(new UpdateTodoRequest
+            {
+                PaperId = paper.Id, TodoId = targetId, Quadrant = 2
+            }), "permission_denied");
+        }
+
+        var mcp = new McpCommandService(c, c.PaperCommands);
+        object? Call(string method, object parameters) => mcp.Execute(Json(new { method, @params = parameters }));
+        var mcpCreated = Json(Call("create_todo_paper", new
+        {
+            show = false,
+            todos = new object[]
+            {
+                new { text = "mcp week", quadrant = 2, planned_date = "2026-12-14", planned_by_week = true },
+                new { text = "mcp day", quadrant = 4, planned_date = "2026-12-15" },
+                "legacy MCP"
+            }
+        }));
+        var mcpPaper = c.State.Papers.Single(p => p.Id == mcpCreated.GetProperty("id").GetString());
+        Check(mcpPaper.Items[0].Quadrant == TodoQuadrant.ImportantNotUrgent &&
+            mcpPaper.Items[0].PlannedDate == monday && mcpPaper.Items[0].PlannedByWeek &&
+            mcpPaper.Items[1].Quadrant == TodoQuadrant.NotImportantNotUrgent &&
+            mcpPaper.Items[1].PlannedDate == tuesday && !mcpPaper.Items[1].PlannedByWeek &&
+            mcpPaper.Items[2].Quadrant == TodoQuadrant.Unspecified &&
+            mcpPaper.Items[2].PlannedDate == null && !mcpPaper.Items[2].PlannedByWeek,
+            "MCP additive create accepts exact metadata and preserves defaults for missing fields.");
+        var mcpRead = Json(Call("get_paper", new { paper_id = mcpPaper.Id }));
+        var firstRead = mcpRead.GetProperty("todos")[0];
+        Check(firstRead.GetProperty("quadrant").GetInt32() == 2 &&
+            firstRead.GetProperty("planned_date").GetString() == "2026-12-14" &&
+            firstRead.GetProperty("planned_by_week").GetBoolean(),
+            "MCP reads expose ISO dates and the complete logical plan.");
+        var mcpAdded = Json(Call("add_todos", new
+        {
+            paper_id = mcpPaper.Id,
+            todos = new[] { new { text = "mcp append", quadrant = 1, planned_date = "2026-12-14", planned_by_week = true } }
+        }));
+        Check(mcpAdded.GetProperty("added")[0].GetProperty("planned_date").GetString() == "2026-12-14",
+            "MCP additive append returns the stored plan.");
+        Throws<McpApiException>(() => Call("add_todos", new
+        {
+            paper_id = mcpPaper.Id,
+            todos = new[] { new { text = "bad date", planned_date = "2026-12-8" } }
+        }), "invalid_params");
+        Throws<McpApiException>(() => Call("add_todos", new
+        {
+            paper_id = mcpPaper.Id,
+            todos = new[] { new { text = "localized date", planned_date = "12/14/2026" } }
+        }), "invalid_params");
+
+        paper.AutoSortTodosByWeight = true;
+        var events = new List<PaperTodoEvent>();
+        using var subscription = c.PaperBodyPluginEvents.Subscribe(Guid.NewGuid(), "metadata.events",
+            new PaperTodoEventFilter
+            {
+                Kinds = new HashSet<PaperTodoEventKind> { PaperTodoEventKind.TodoChanged },
+                ExcludeOwnOperations = false
+            }, events.Add);
+        var targetOrder = paper.Items.Single(item => item.Id == targetId).Order;
+        _ = WebPluginWorkspaceRequests.Execute(api, "todos.update", Json(new
+        {
+            paperId = paper.Id,
+            todoId = targetId,
+            quadrant = 2,
+            updatePlan = true,
+            plannedDate = monday,
+            plannedByWeek = true
+        }));
+        var target = paper.Items.Single(item => item.Id == targetId);
+        var nativeSnapshot = api.ListTodos(paper.Id).Single(todo => todo.Id == targetId);
+        Check(target.Quadrant == TodoQuadrant.ImportantNotUrgent && target.PlannedDate == monday &&
+            target.PlannedByWeek && nativeSnapshot.Quadrant == 2 &&
+            nativeSnapshot.PlannedDate == monday && nativeSnapshot.PlannedByWeek,
+            "Native and Web observe the same shared-DTO planning result.");
+        var webChange = events.OfType<TodoChangedEvent>().Single(e => e.After.Id == targetId);
+        Check(webChange.ChangedFields == (TodoChangedFields.Quadrant | TodoChangedFields.Plan) &&
+            webChange.Before.Quadrant == 0 && webChange.Before.PlannedDate == null &&
+            webChange.After.Quadrant == 2 && webChange.After.PlannedDate == monday &&
+            webChange.After.PlannedByWeek && webChange.After.Order == targetOrder,
+            "Web metadata emits before/after Quadrant and Plan flags without an Order change.");
+
+        _ = api.UpdateTodo(new UpdateTodoRequest
+        {
+            PaperId = paper.Id, TodoId = targetId, Quadrant = 3,
+            PlannedDate = tuesday, PlannedByWeek = true // ignored while UpdatePlan is false
+        });
+        Check(target.PlannedDate == monday && target.PlannedByWeek &&
+            events.OfType<TodoChangedEvent>().Last(e => e.After.Id == targetId).ChangedFields == TodoChangedFields.Quadrant,
+            "Omitting updatePlan preserves both date and granularity atomically.");
+        var eventCount = events.Count;
+        var manualOrders = paper.Items.ToDictionary(item => item.Id, item => item.Order);
+        _ = TodoRules.OrderForDisplay(paper.Items, autoSortByWeight: true,
+            autoMoveCompletedToBottom: false).ToArray();
+        c.PaperBodyPluginEvents.ScanNow(PaperOperationContext.User());
+        Check(events.Count == eventCount && paper.Items.All(item => item.Order == manualOrders[item.Id]),
+            "Automatic visual ordering never mutates or publishes underlying Order changes.");
+        _ = api.UpdateTodo(new UpdateTodoRequest
+        {
+            PaperId = paper.Id, TodoId = targetId, Order = 0
+        });
+        Check(events.OfType<TodoChangedEvent>().Last(e => e.After.Id == targetId)
+            .ChangedFields.HasFlag(TodoChangedFields.Order),
+            "An explicit manual move still publishes Order.");
+        _ = api.UpdateTodo(new UpdateTodoRequest
+        {
+            PaperId = paper.Id, TodoId = targetId, Quadrant = 0,
+            UpdatePlan = true, PlannedDate = null, PlannedByWeek = true
+        });
+        Check(target.Quadrant == TodoQuadrant.Unspecified && target.PlannedDate == null &&
+            !target.PlannedByWeek && events.OfType<TodoChangedEvent>().Last(e => e.After.Id == targetId)
+                .ChangedFields == (TodoChangedFields.Quadrant | TodoChangedFields.Plan),
+            "Native update clears quadrant and the entire plan atomically, including a stale week flag.");
+
+        var rollbackTarget = paper.Items.Single(item => item.Text == "native week");
+        var rollbackId = rollbackTarget.Id;
+        var rollbackRows = paper.Items.ToArray();
+        var rollbackOrders = rollbackRows.ToDictionary(item => item.Id, item => item.Order);
+        var originalStore = ReadField<StateStore>(c, "_store");
+        var failingStore = new StateStore(
+            Path.Combine(Path.GetTempPath(), "PaperTodo.TodoMetadata." + Guid.NewGuid().ToString("N")),
+            new DurableAtomicFileWriter((_, _) => throw new IOException("Injected metadata save failure.")));
+        var eventCountBeforeRollback = events.Count;
+        Field(c, "_store", failingStore);
+        try
+        {
+            Throws<PaperCommandException>(() => c.PaperCommands.UpdateTodo(new UpdateTodoRequest
+            {
+                PaperId = paper.Id, TodoId = rollbackId, Text = "must roll back",
+                Quadrant = 3, UpdatePlan = true, PlannedDate = tuesday, Order = 0
+            }, PaperOperationContext.Plugin("tests.rollback")), "save_failed");
+        }
+        finally
+        {
+            Field(c, "_store", originalStore);
+        }
+        Check(rollbackTarget.Text == "native week" &&
+            rollbackTarget.Quadrant == TodoQuadrant.ImportantUrgent &&
+            rollbackTarget.PlannedDate == monday && rollbackTarget.PlannedByWeek &&
+            paper.Items.Select(item => item.Id).SequenceEqual(rollbackRows.Select(item => item.Id)) &&
+            paper.Items.All(item => item.Order == rollbackOrders[item.Id]) &&
+            events.Count == eventCountBeforeRollback,
+            "Shared rollback restores text, quadrant, day/week plan and all manual positions without publishing.");
+
+        var mcpTarget = mcpPaper.Items[0];
+        Throws<McpApiException>(() => Call("update_todo", new
+        {
+            paper_id = mcpPaper.Id, todo_id = mcpTarget.Id, quadrant = 3
+        }), "full_writes_disabled");
+        Throws<McpApiException>(() => Call("update_todo", new
+        {
+            paper_id = mcpPaper.Id, todo_id = mcpTarget.Id, planned_date = "2026-12-15"
+        }), "full_writes_disabled");
+        Check(mcpTarget.Quadrant == TodoQuadrant.ImportantNotUrgent && mcpTarget.PlannedDate == monday &&
+            mcpTarget.PlannedByWeek, "Denied MCP metadata changes leave the existing item untouched.");
+        Throws<McpApiException>(() => Call("update_todo", new
+        {
+            paper_id = mcpPaper.Id, todo_id = mcpTarget.Id, planned_by_week = true
+        }), "invalid_params");
+
+        c.State.McpAllowFullWrites = true;
+        var mcpUpdated = Json(Call("update_todo", new
+        {
+            paper_id = mcpPaper.Id, todo_id = mcpTarget.Id,
+            quadrant = 3, planned_date = "2026-12-14", planned_by_week = true
+        }));
+        Check(mcpUpdated.GetProperty("quadrant").GetInt32() == 3 &&
+            mcpUpdated.GetProperty("planned_date").GetString() == "2026-12-14" &&
+            mcpUpdated.GetProperty("planned_by_week").GetBoolean(),
+            "MCP full-write update changes quadrant and week plan without a reminder grant.");
+        Throws<McpApiException>(() => Call("update_todo", new
+        {
+            paper_id = mcpPaper.Id, todo_id = mcpTarget.Id,
+            planned_date = "2026-12-15", planned_by_week = true
+        }), "invalid_params");
+        _ = Call("update_todo", new
+        {
+            paper_id = mcpPaper.Id, todo_id = mcpTarget.Id, done = mcpTarget.Done
+        });
+        Check(mcpTarget.Quadrant == TodoQuadrant.NotImportantUrgent &&
+            mcpTarget.PlannedDate == monday && mcpTarget.PlannedByWeek,
+            "Omitted MCP metadata preserves both quadrant and plan.");
+        var mcpCleared = Json(Call("update_todo", new
+        {
+            paper_id = mcpPaper.Id, todo_id = mcpTarget.Id, quadrant = 0, planned_date = (string?)null
+        }));
+        Check(mcpCleared.GetProperty("quadrant").GetInt32() == 0 &&
+            mcpCleared.GetProperty("planned_date").ValueKind == JsonValueKind.Null &&
+            !mcpCleared.GetProperty("planned_by_week").GetBoolean() &&
+            !mcpTarget.PlannedByWeek,
+            "An explicit null MCP planned_date clears the plan and its week flag.");
+        c.State.McpAllowFullWrites = false;
     }
 
     private static void TodoPasteUsesEventPayload()

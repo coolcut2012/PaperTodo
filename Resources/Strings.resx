@@ -1514,6 +1514,30 @@
   <data name="ColorSchemeNeutral" xml:space="preserve">
     <value>素灰</value>
   </data>
+  <data name="ColorSchemeTech" xml:space="preserve">
+    <value>科技青</value>
+  </data>
+  <data name="TechThemeCardTitle" xml:space="preserve">
+    <value>极光玻璃 · 科技</value>
+  </data>
+  <data name="TechThemeCardDescription" xml:space="preserve">
+    <value>原生毛玻璃透出桌面，搭配冷青半透明底色与轻量高亮；正文始终清晰。</value>
+  </data>
+  <data name="ApplyTechTheme" xml:space="preserve">
+    <value>应用科技主题</value>
+  </data>
+  <data name="TechThemeApplied" xml:space="preserve">
+    <value>已应用科技主题</value>
+  </data>
+  <data name="TipTechTheme" xml:space="preserve">
+    <value>一键启用深色、科技青配色与极光玻璃，保留当前材质透明度。原生背景需要 Windows 11 22H2 或更新版本；首次从非原生窗口启用时会提示重启。系统关闭透明效果、开启高对比度或接口不可用时使用不透明背景。胶囊和菜单继续采用不透桌面的轻量背景。</value>
+  </data>
+  <data name="SkinAuroraGlass" xml:space="preserve">
+    <value>极光玻璃</value>
+  </data>
+  <data name="TipSkinAuroraGlass" xml:space="preserve">
+    <value>原生亚克力搭配冷青透光和细角线。可调节材质透明度，文字和控件不会变淡。</value>
+  </data>
   <data name="SettingsPaperSkin" xml:space="preserve">
     <value>皮肤（实验）</value>
   </data>
@@ -1923,4 +1947,24 @@
 <data name="TipPluginBodyTypes" xml:space="preserve">
     <value>笔记纸默认使用内置 Markdown 编辑器。安装支持自定义界面的插件后，右键笔记纸选择「正文类型」，即可把这张纸切换成时钟等插件面板。原有笔记内容会安全保留，随时可切回 Markdown。</value>
   </data>
+  <data name="MenuTodoQuadrant" xml:space="preserve"><value>四象限</value></data>
+  <data name="TodoQuadrantImportantUrgent" xml:space="preserve"><value>重要且紧急</value></data>
+  <data name="TodoQuadrantImportantNotUrgent" xml:space="preserve"><value>重要不紧急</value></data>
+  <data name="TodoQuadrantNotImportantUrgent" xml:space="preserve"><value>紧急不重要</value></data>
+  <data name="TodoQuadrantNotImportantNotUrgent" xml:space="preserve"><value>不重要不紧急</value></data>
+  <data name="TodoQuadrantClear" xml:space="preserve"><value>清除分类</value></data>
+  <data name="MenuTodoInsertDate" xml:space="preserve"><value>插入日期</value></data>
+  <data name="TodoPlanToday" xml:space="preserve"><value>今天</value></data>
+  <data name="TodoPlanTomorrow" xml:space="preserve"><value>明天</value></data>
+  <data name="TodoPlanThisWeek" xml:space="preserve"><value>本周</value></data>
+  <data name="TodoPlanNextWeek" xml:space="preserve"><value>下周</value></data>
+  <data name="TodoPlanWholeWeek" xml:space="preserve"><value>整周</value></data>
+  <data name="TodoPlanChooseDate" xml:space="preserve"><value>选择日期…</value></data>
+  <data name="TodoPlanClearDate" xml:space="preserve"><value>清除日期</value></data>
+  <data name="TodoPlanCalendarTitle" xml:space="preserve"><value>选择计划日期</value></data>
+  <data name="TodoPlanWeekShort" xml:space="preserve"><value>周</value></data>
+  <data name="TodoDisplayOrder" xml:space="preserve"><value>待办排序</value></data>
+  <data name="TodoOrderManual" xml:space="preserve"><value>手动排序</value></data>
+  <data name="TodoOrderByWeight" xml:space="preserve"><value>按象限权重排序</value></data>
+  <data name="TodoWeightedDragExplanation" xml:space="preserve"><value>当前按象限权重排序；如需手动拖动，请在此纸「更多 → 待办排序」中改为「手动排序」。</value></data>
 </root>

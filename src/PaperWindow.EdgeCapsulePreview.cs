@@ -226,6 +226,7 @@ public sealed partial class PaperWindow
             CurrentTodoCheckBoxStyle,
             CurrentPluginStatusForEdgeCapsulePreview,
             OpenExternalFromEdgeCapsulePreview,
+            _controller.State.AutoMoveCompletedTodosToBottom,
             _edgeCapsulePreviewInvalidationSource);
 
     private bool TryGetRuntimeVariableEdgeCapsulePreviewCapacity(

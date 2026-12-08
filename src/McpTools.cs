@@ -75,7 +75,7 @@ internal sealed class McpTools
         ReadOnly = true,
         Destructive = false,
         OpenWorld = false)]
-    [Description("Read one PaperTodo paper in full, including ordered todos or note content.")]
+    [Description("Read one PaperTodo paper in full, including todo quadrant and calendar plan or note content. Todos use underlying manual order; visible priority/completion order may differ.")]
     public Task<JsonElement> GetPaper(
         [Description("Exact paper ID returned by list_papers.")] string paper_id,
         CancellationToken cancellationToken = default)
@@ -197,19 +197,24 @@ internal sealed class McpTools
         Destructive = true,
         Idempotent = true,
         OpenWorld = false)]
-    [Description("Fill or replace todo text, change completion state, reorder the item, and/or link another PaperTodo paper. Filling blank text needs additive writes; replacing existing text/state, reordering, or changing a paper link needs full writes.")]
+    [Description("Fill or replace todo text, change completion state, reorder the underlying manual position, link another PaperTodo paper, select a quadrant, and/or replace the calendar plan. Filling blank text needs additive writes; other existing-item changes need full writes. Plans never create reminders.")]
     public Task<JsonElement> UpdateTodo(
         [Description("Exact todo paper ID.")] string paper_id,
         [Description("Exact todo item ID.")] string todo_id,
         [Description("Replacement text. Omit to keep text unchanged.")] string? text = null,
         [Description("Replacement completion state. Omit to keep it unchanged.")] bool? done = null,
-        [Description("Zero-based target position within the todo paper. Values outside the current range are clamped; PaperTodo's completed-item ordering rules still apply. Omit to keep the current order. Requires full writes.")] int? order = null,
+        [Description("Zero-based target position in the underlying manual order. Values outside the current range are clamped. Omit to keep it unchanged. The visible position may differ when completed items move to the bottom or quadrant weighting is enabled. Requires full writes.")] int? order = null,
         [Description("Paper ID to link from this todo, such as a Note containing longer details. Omit to keep the current link unchanged. Requires PaperTodo full writes.")] string? linked_paper_id = null,
         [Description("Set true to unlink the todo's linked Paper without deleting the Note. Mutually exclusive with linked_paper_id. Requires full writes.")] bool clear_linked_paper = false,
+        [Description("Quadrant: 0 clears classification; 1 important/urgent, 2 important/not urgent, 3 not important/urgent, 4 not important/not urgent. Omit to preserve it. Requires full writes.")] int? quadrant = null,
+        [Description("Exact yyyy-MM-dd local calendar plan. Omit to preserve the existing plan; use clear_plan=true to clear it. A week plan must use that week's Monday. Requires full writes.")] string? planned_date = null,
+        [Description("True for a week plan, false for a single-day plan. Requires planned_date; week plans must use Monday.")] bool planned_by_week = false,
+        [Description("Set true to clear both the planned date and day/week granularity. Mutually exclusive with planned_date and planned_by_week. Requires full writes.")] bool clear_plan = false,
         CancellationToken cancellationToken = default)
         => _client.InvokeAsync(
             "update_todo",
-            OptionalUpdateParameters(paper_id, todo_id, text, done, order, linked_paper_id, clear_linked_paper),
+            OptionalUpdateParameters(paper_id, todo_id, text, done, order, linked_paper_id, clear_linked_paper,
+                quadrant, planned_date, planned_by_week, clear_plan),
             cancellationToken);
 
     [McpServerTool(
@@ -308,10 +313,18 @@ internal sealed class McpTools
         bool? done,
         int? order,
         string? linkedPaperId,
-        bool clearLinkedPaper = false)
+        bool clearLinkedPaper = false,
+        int? quadrant = null,
+        string? plannedDate = null,
+        bool plannedByWeek = false,
+        bool clearPlan = false)
     {
         if (clearLinkedPaper && linkedPaperId != null)
             throw new ModelContextProtocol.McpException("linked_paper_id and clear_linked_paper cannot be used together.");
+        if (clearPlan && (plannedDate != null || plannedByWeek))
+            throw new ModelContextProtocol.McpException("planned_date and planned_by_week cannot be used with clear_plan.");
+        if (!clearPlan && plannedDate == null && plannedByWeek)
+            throw new ModelContextProtocol.McpException("planned_by_week requires planned_date.");
         var parameters = new Dictionary<string, object?>
         {
             ["paper_id"] = paperId,
@@ -334,6 +347,16 @@ internal sealed class McpTools
             // Preserve an explicit null at the internal JSON boundary; omitted still means no change.
             parameters["linked_paper_id"] = linkedPaperId;
         }
+        if (quadrant.HasValue)
+        {
+            parameters["quadrant"] = quadrant.Value;
+        }
+        if (plannedDate != null || clearPlan)
+        {
+            // Omission preserves the whole plan. Explicit null clears both parts atomically.
+            parameters["planned_date"] = plannedDate;
+            parameters["planned_by_week"] = plannedByWeek;
+        }
         return parameters;
     }
 }
@@ -355,5 +378,17 @@ internal sealed record McpTodoInput
     [JsonPropertyName("linked_paper_id")]
     [Description("Optional PaperTodo paper ID to link from the new todo, such as a Note containing longer details.")]
     public string? LinkedPaperId { get; init; }
+
+    [JsonPropertyName("quadrant")]
+    [Description("Optional quadrant: 0 unspecified, 1 important/urgent, 2 important/not urgent, 3 not important/urgent, 4 not important/not urgent.")]
+    public int Quadrant { get; init; }
+
+    [JsonPropertyName("planned_date")]
+    [Description("Optional exact yyyy-MM-dd local calendar plan. A week plan must use that week's Monday.")]
+    public string? PlannedDate { get; init; }
+
+    [JsonPropertyName("planned_by_week")]
+    [Description("True for a week plan, false for a single-day plan. Week plans require planned_date to be Monday.")]
+    public bool PlannedByWeek { get; init; }
 }
 

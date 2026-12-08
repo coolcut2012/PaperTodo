@@ -48,6 +48,8 @@ pwsh ./tools/testing/Run-Checks.ps1 -Group regression -Project LifecycleChecks
 
 ### 单个 WPF 用例
 
+共享执行器的 `-Case` 只用于单独选择 `LifecycleChecks` 或 `MicaChecks`；不传时仍运行所选项目的完整登记检查。两个宿主都提供 `--list-cases`。`MicaChecks` 的 case 是原生检查分组，不是把其他未运行场景计为通过。
+
 `LifecycleChecks` 已支持 `--case`。例如修改纸片内标签页时：
 
 ```powershell

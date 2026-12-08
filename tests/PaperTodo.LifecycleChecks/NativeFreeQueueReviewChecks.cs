@@ -88,8 +88,13 @@ internal static class NativeFreeQueueReviewChecks
             return new(geometry.Bounds.Left + geometry.Bounds.Width / 2,
                 geometry.Bounds.Top + geometry.Bounds.Height / 2);
         }
-        static void Move(DeviceScreenPoint point) =>
+        static void Move(DeviceScreenPoint point)
+        {
             Require(SetPreviewCursorPos((int)point.X, (int)point.Y), "move native preview pointer");
+            Require(WindowNative.TryGetCursorScreenPosition(out var actual) &&
+                    Math.Abs(actual.X - point.X) <= 1 && Math.Abs(actual.Y - point.Y) <= 1,
+                $"native pointer did not reach requested position: requested={point}, actual={actual}");
+        }
         void RestoreQueues()
         {
             c.State.DeepCapsuleQueueStartTopMargins = new(margins, StringComparer.Ordinal);
@@ -162,9 +167,13 @@ internal static class NativeFreeQueueReviewChecks
                     Call(source, "OnEdgeCapsulePointerReleased", release);
                 }
                 await Dispatcher.CurrentDispatcher.InvokeAsync(static () => { }, DispatcherPriority.Send);
-                Require(WindowNative.TryGetCursorScreenPosition(out var releasedPointer) &&
+                var hasReleasedPointer = WindowNative.TryGetCursorScreenPosition(out var releasedPointer);
+                var hasLandedGeometry = source.TryGetEdgeCapsuleInteractiveGeometry(out var landedGeometry);
+                Require(hasReleasedPointer && hasLandedGeometry &&
                         source.IsEdgeCapsuleInteractiveAt(releasedPointer),
-                    outcome + " fixture must leave the physical cursor inside the landed capsule");
+                    outcome + " fixture must leave the physical cursor inside the landed capsule; " +
+                    $"cursor={hasReleasedPointer}:{releasedPointer}; geometry={hasLandedGeometry}:{landedGeometry.Bounds}; " +
+                    $"authority={source.CurrentEdgeCapsuleVisualAuthority}");
                 Require(!source.IsEdgeCapsulePreviewOpen,
                     outcome + " release must not immediately reopen its preview");
 
@@ -195,6 +204,12 @@ internal static class NativeFreeQueueReviewChecks
                         throw new TimeoutException(outcome + " preview did not open after pointer residence; " +
                             $"cursor={hasCursor}:{currentPointer}; interactive={hasGeometry}:{currentGeometry.Bounds}; " +
                             $"intent={Field<object?>(c, "_edgeCapsulePreviewActivationIntent")}; " +
+                            $"queued={Field<string?>(c, "_edgeCapsulePreviewQueuedTransferPaperId")}; " +
+                            $"session={Field<object?>(c, "_edgeCapsulePreviewSession")}; " +
+                            $"layoutSuppression={Field<object?>(c, "_edgeCapsulePreviewLayoutSuppressionAnchor")}; " +
+                            $"intentTimer={Field<DispatcherTimer>(c, "_edgeCapsulePreviewActivationIntentTimer")?.IsEnabled}; " +
+                            $"queueProxyAllowed={Call(c, "AllowsEdgeCapsuleQueueProxyOwnership", c.QueueKeyForPaper(target.EdgeCapsulePreviewPaper))}; " +
+                            $"drag={target.IsDeepCapsuleReorderDragInProgress}; capture={target.EdgeCapsulePreviewPointerCaptureActive}; " +
                             $"eligibility={target.EdgeCapsulePreviewEligibilityTrace()}");
                     }
                     await Task.Delay(10);

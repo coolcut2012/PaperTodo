@@ -69,6 +69,7 @@ internal static partial class Program
                 ("merged normalization waits for the selected settings", MergeNormalizeAfterChoices),
                 ("lowering external title limit preserves unchanged title until resolution", MergeLoweredTitleLimitPreservesUnchangedTitle),
                 ("legacy shortcut values migrate on reload and merge", MergeLegacyShortcutMigration),
+                ("explicit state field ownership and fail-closed inheritance", WorkspaceFieldScopeChecks),
                 ("identity insertion preserves independent additions and order", MergeIdentityOrderChecks)
             };
             var selected = checks.Where(check => Selected(check.Name)).ToArray();

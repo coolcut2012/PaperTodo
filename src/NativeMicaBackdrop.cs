@@ -431,15 +431,17 @@ internal sealed class NativeMicaBackdrop : IDisposable
         _observedChrome = null;
     }
 
-    private static readonly Dictionary<(bool Dark, string Level), Brush> AcrylicSurfaceCache = new();
+    private static readonly Dictionary<(bool Dark, string Level, string Material, Color Surface), Brush> AcrylicSurfaceCache = new();
     internal static Brush GetActiveSurfaceBrush(string? material, bool dark)
     {
-        if (material != MicaBackdropTypes.Acrylic) return Brushes.Transparent;
+        if (material is not MicaBackdropTypes.Acrylic and not PaperSkins.AuroraGlass) return Brushes.Transparent;
         var level = MaterialTransparencyLevels.Normalize(AppController.Current?.State.MaterialTransparency);
-        var key = (dark, level);
+        var tech = material == PaperSkins.AuroraGlass;
+        var baseColor = Theme.MaterialColors.Surface;
+        var key = (dark, level, material, baseColor);
         if (AcrylicSurfaceCache.TryGetValue(key, out var cached)) return cached;
-        var alpha = MaterialTransparencyLevels.ScaleCover((byte)(dark ? 144 : 152), level);
-        var color = dark ? Color.FromArgb(alpha, 32, 33, 40) : Color.FromArgb(alpha, 255, 255, 255);
+        var alpha = MaterialTransparencyLevels.ScaleCover((byte)(tech ? 108 : dark ? 144 : 152), level);
+        var color = Color.FromArgb(alpha, baseColor.R, baseColor.G, baseColor.B);
         var brush = new SolidColorBrush(color);
         brush.Freeze();
         AcrylicSurfaceCache[key] = brush;

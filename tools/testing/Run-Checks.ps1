@@ -5,6 +5,7 @@ param(
     [string] $Group = 'regression',
     [ValidateNotNullOrEmpty()]
     [string[]] $Project = @(),
+    [string] $Case = '',
     [switch] $List
 )
 
@@ -44,6 +45,12 @@ if ($Project.Count) {
     $selected = @($selected | Where-Object { $_.Project -in $Project })
 }
 if (-not $selected.Count) { throw 'No checks selected.' }
+if ($Case) {
+    $caseProjects = @($selected.Project | Select-Object -Unique)
+    if ($caseProjects.Count -ne 1 -or $caseProjects[0] -notin @('LifecycleChecks', 'MicaChecks')) {
+        throw '-Case requires one LifecycleChecks or MicaChecks project. Select its -Project explicitly, or use its visual group for MicaChecks.'
+    }
+}
 if ($List) {
     $selected | ForEach-Object { [pscustomobject] $_ } | Format-Table Group, Project, Configuration, Runtime
     return
@@ -68,6 +75,7 @@ try {
                 $projectPath = "tests/PaperTodo.$($check.Project)/PaperTodo.$($check.Project).csproj"
                 $arguments = @('run', '--project', $projectPath, '-c', $check.Configuration)
                 if ($check.Runtime) { $arguments += @('-r', $check.Runtime) }
+                if ($Case) { $arguments += @('--', '--case', $Case) }
                 & dotnet @arguments
                 if ($LASTEXITCODE -ne 0) { throw "dotnet exited with code $LASTEXITCODE" }
             }

@@ -116,7 +116,7 @@ public sealed partial class PaperWindow
         _linkedPaperTitleRefreshers.Clear();
         _linkedPaperDropRow = null;
 
-        foreach (var item in OrderedItems())
+        foreach (var item in DisplayOrderedItems())
         {
             var row = BuildTodoRow(item, isNewItem: !existingIds.Contains(item.Id));
             _todoRows.Add(row);
@@ -152,7 +152,7 @@ public sealed partial class PaperWindow
         _foldedTodoItemIds.IntersectWith(_paper.Items.Select(item => item.Id));
 
         var rebuildIds = rebuildItemIds?.ToHashSet(StringComparer.Ordinal) ?? [];
-        var orderedItems = OrderedItems().ToList();
+        var orderedItems = DisplayOrderedItems().ToList();
         var itemIds = orderedItems
             .Select(item => item.Id)
             .ToHashSet(StringComparer.Ordinal);
@@ -623,11 +623,23 @@ public sealed partial class PaperWindow
         };
 
         var grid = new Grid();
+        var metadataControls = BuildTodoMetadataControls(item, metrics);
+        var linkColumn = metadataControls == null ? 2 : 3;
+        var reminderColumn = linkColumn + 1;
+        var trailingColumn = showTodoReminderControl ? reminderColumn + 1 : reminderColumn;
         grid.ColumnDefinitions.Add(new ColumnDefinition
         {
             Width = new GridLength(metrics.CheckColumnWidth)
         });
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        if (metadataControls != null)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn(metadataControls, 2);
+            grid.Children.Add(metadataControls);
+            FitTodoMetadataToRow(row, metadataControls);
+            row.SizeChanged += (_, _) => FitTodoMetadataToRow(row, metadataControls);
+        }
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         if (showTodoReminderControl)
         {
@@ -757,7 +769,7 @@ public sealed partial class PaperWindow
                 return;
             }
 
-            if (MoveTodoItemsAfterDoneChange([item], done: true))
+            if (MoveTodoItemsAfterDoneChange([item], done: true) || _paper.AutoSortTodosByWeight)
             {
                 ReconcileTodoRows([item.Id]);
                 return;
@@ -794,7 +806,7 @@ public sealed partial class PaperWindow
             foldPreview.SetDone(false);
             _controller.MarkDirty();
 
-            if (MoveTodoItemsAfterDoneChange([item], done: false))
+            if (MoveTodoItemsAfterDoneChange([item], done: false) || _paper.AutoSortTodosByWeight)
             {
                 ReconcileTodoRows([item.Id]);
                 return;
@@ -843,6 +855,9 @@ public sealed partial class PaperWindow
                     (_, _) => UnlinkPathFromTodoItem(item)));
                 itemMenu.Items.Add(MenuSeparator());
             }
+            itemMenu.Items.Add(BuildTodoQuadrantMenuItem(item));
+            itemMenu.Items.Add(BuildTodoPlanMenuItem(item));
+            itemMenu.Items.Add(MenuSeparator());
             if (todoRemindersEnabled)
             {
                 reminderMenu = BuildTodoReminderContextMenuItem(item.Id);
@@ -906,12 +921,13 @@ public sealed partial class PaperWindow
         AttachItemContextMenu(row);
         AttachItemContextMenu(check);
         AttachItemContextMenu(text);
+        if (metadataControls != null) AttachItemContextMenu(metadataControls);
 
         if (hasLinkedPath)
         {
             var pathLinkButton = BuildTodoPathLinkButton(item, text, metrics);
             AttachItemContextMenu(pathLinkButton);
-            Grid.SetColumn(pathLinkButton, 2);
+            Grid.SetColumn(pathLinkButton, linkColumn);
             grid.Children.Add(pathLinkButton);
         }
         else if (hasLinkedPaper)
@@ -1161,7 +1177,7 @@ public sealed partial class PaperWindow
             };
             AttachItemContextMenu(linkButton);
 
-            Grid.SetColumn(linkButton, 2);
+            Grid.SetColumn(linkButton, linkColumn);
             grid.Children.Add(linkButton);
         }
 
@@ -1185,7 +1201,7 @@ public sealed partial class PaperWindow
                 reminderHost.Children.Add(reminderCountdown);
             }
 
-            Grid.SetColumn(reminderHost, 3);
+            Grid.SetColumn(reminderHost, reminderColumn);
             grid.Children.Add(reminderHost);
         }
 
@@ -1210,9 +1226,11 @@ public sealed partial class PaperWindow
             VerticalAlignment = VerticalAlignment.Stretch,
             CornerRadius = new CornerRadius(RadiusSmall),
             Background = Brushes.Transparent,
-            Cursor = Cursors.SizeAll,
+            Cursor = _paper.AutoSortTodosByWeight ? Cursors.Arrow : Cursors.SizeAll,
             Child = handleGlyph,
-            ToolTip = Strings.Get("DragSortToolTip")
+            ToolTip = Strings.Get(_paper.AutoSortTodosByWeight
+                ? "TodoWeightedDragExplanation"
+                : "DragSortToolTip")
         };
 
         handle.MouseEnter += (_, _) => handleGlyph.Opacity = 0.78;
@@ -1226,6 +1244,11 @@ public sealed partial class PaperWindow
 
         handle.PreviewMouseLeftButtonDown += (_, e) =>
         {
+            if (!CanDragTodoManually(handle))
+            {
+                e.Handled = true;
+                return;
+            }
             PrepareTodoDragSelection(item.Id);
             _todoDrag = new TodoDragState(
                 item.Id,
@@ -1377,7 +1400,7 @@ public sealed partial class PaperWindow
         };
         text.LostKeyboardFocus += (_, _) => QueueFoldRefresh();
 
-        Grid.SetColumn(trailingControls, showTodoReminderControl ? 4 : 3);
+        Grid.SetColumn(trailingControls, trailingColumn);
         grid.Children.Add(trailingControls);
 
         row.Child = grid;
@@ -1952,14 +1975,14 @@ public sealed partial class PaperWindow
 
     private PaperItem? PreviousItem(PaperItem item)
     {
-        var ordered = OrderedItems().ToList();
+        var ordered = DisplayOrderedItems().ToList();
         var index = ordered.FindIndex(i => i.Id == item.Id);
         return index > 0 ? ordered[index - 1] : null;
     }
 
     private PaperItem? NextItem(PaperItem item)
     {
-        var ordered = OrderedItems().ToList();
+        var ordered = DisplayOrderedItems().ToList();
         var index = ordered.FindIndex(i => i.Id == item.Id);
         return index >= 0 && index < ordered.Count - 1 ? ordered[index + 1] : null;
     }
@@ -2366,6 +2389,12 @@ public sealed partial class PaperWindow
         return _paper.Items.OrderBy(i => i.Order).ToList();
     }
 
+    private IEnumerable<PaperItem> DisplayOrderedItems() =>
+        TodoRules.OrderForDisplay(
+            _paper.Items,
+            _paper.AutoSortTodosByWeight,
+            _controller.State.AutoMoveCompletedTodosToBottom);
+
     private void NormalizeTodoItems()
     {
         if (_paper.Type != PaperTypes.Todo)
@@ -2617,6 +2646,9 @@ public sealed partial class PaperWindow
     private static bool TodoHistoryRowContentEquals(PaperItem current, PaperItem restored) =>
         current.Text == restored.Text &&
         current.Done == restored.Done &&
+        current.Quadrant == restored.Quadrant &&
+        current.PlannedDate == restored.PlannedDate &&
+        current.PlannedByWeek == restored.PlannedByWeek &&
         current.LinkedPaperId == restored.LinkedPaperId &&
         current.LinkedPath == restored.LinkedPath &&
         current.LinkedPathIsDirectory == restored.LinkedPathIsDirectory &&

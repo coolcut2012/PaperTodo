@@ -74,6 +74,36 @@ internal sealed class PaperSettingsService
         return Snapshot(Definition(id));
     }
 
+    internal void Update(IEnumerable<string> ids, Action apply)
+    {
+        EnsureRunning();
+        if (_changing) throw Error("settings_busy", "Another setting is being committed.");
+        var definitions = ids.Select(Definition).Distinct().ToArray();
+        foreach (var definition in definitions)
+            if (Snapshot(definition) is not { Writable: true })
+                throw Error("setting_read_only", "One or more settings are read-only.");
+        if (_coreWriteBusy?.Invoke() == true)
+            throw Error("settings_busy", "PaperTodo is reloading or merging data. Retry after it completes.");
+        var restore = definitions.Select(definition =>
+            definition.Begin(definition.Read()).Rollback).ToArray();
+        _changing = true;
+        try
+        {
+            try
+            {
+                apply();
+                if (!_commit())
+                    throw Error("save_failed", "PaperTodo could not save the setting; the previous value was restored.");
+            }
+            catch
+            {
+                foreach (var rollback in restore) rollback();
+                throw;
+            }
+        }
+        finally { _changing = false; }
+    }
+
     internal PaperSettingChangeResult Set(string id, JsonElement value)
     {
         EnsureRunning();

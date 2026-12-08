@@ -257,6 +257,7 @@ public sealed partial class AppController : IDisposable
                 var showDefaultPaper = initialVisibilityCommand is not
                     (StartupCommandKind.Hide or StartupCommandKind.Toggle);
                 CreatePaper(PaperTypes.Todo, show: showDefaultPaper);
+                State.DefaultCapsuleLayoutApplied = true;
                 if (!showDefaultPaper)
                 {
                     ArrangeDeepCapsules();
@@ -268,6 +269,8 @@ public sealed partial class AppController : IDisposable
             return;
         }
 
+        if (initialVisibilityCommand == StartupCommandKind.None && ApplyDefaultCapsuleLayoutMigration())
+            SaveNow();
         ApplyHiddenPluginStartupPaperVisibility(initialVisibilityCommand);
         ApplyInitialStartupVisibility(initialVisibilityCommand);
         var startupDeferredPaperIds = StartupPaperIdsAwaitingMonitor();
@@ -295,6 +298,25 @@ public sealed partial class AppController : IDisposable
         }
         RefreshMcpRuntime();
         SchedulePluginStartupPapers(initialVisibilityCommand);
+    }
+
+    private bool ApplyDefaultCapsuleLayoutMigration()
+    {
+        if (State.DefaultCapsuleLayoutApplied)
+            return false;
+
+        var defaultPaper = State.Papers.FirstOrDefault(paper => paper.Type == PaperTypes.Todo) ??
+            State.Papers[0];
+        foreach (var paper in State.Papers)
+        {
+            var isDefault = ReferenceEquals(paper, defaultPaper);
+            paper.IsVisible = isDefault;
+            paper.IsCollapsed = isDefault && State.UseCapsuleMode;
+        }
+        State.CapsuleCollapseAllActiveQueues.Clear();
+        State.DefaultCapsuleLayoutApplied = true;
+        MarkDirty();
+        return true;
     }
 
     private async Task RestorePaperSurfacesAsync(IReadOnlyList<PaperData> papersToRestore)
@@ -521,6 +543,10 @@ public sealed partial class AppController : IDisposable
             Width = type == PaperTypes.Note ? PaperLayoutDefaults.NoteDefaultWidth : PaperLayoutDefaults.TodoDefaultWidth,
             Height = type == PaperTypes.Note ? PaperLayoutDefaults.NoteDefaultHeight : PaperLayoutDefaults.TodoDefaultHeight,
             IsVisible = show,
+            // Only the first todo uses the collapsed default layout. Other papers remain
+            // individually collapsible; existing persisted presentations are not changed.
+            IsCollapsed = paperType == PaperTypes.Todo &&
+                !State.Papers.Any(candidate => candidate.Type == PaperTypes.Todo),
             AlwaysOnTop = sourcePaper?.AlwaysOnTop ?? false
         };
         InitializeNewPaperCapsuleQueue(paper, sourcePaper, cursorMonitor?.DeviceName);
@@ -1209,6 +1235,8 @@ public sealed partial class AppController : IDisposable
             case StartupCommandKind.Exit:
                 Exit();
                 break;
+            case StartupCommandKind.ApplyTechTheme:
+                return ApplyTechTheme(requestRestart: true);
             case StartupCommandKind.EnableMcpForCodex:
                 return TryEnableMcpForCodex();
         }
@@ -3166,7 +3194,8 @@ public sealed partial class AppController : IDisposable
                     window.DetachFromDeepCapsuleStack();
                     continue;
                 }
-                var retracted = State.UseCapsuleCollapseAll && IsCapsuleCollapseAllActiveForQueue(key);
+                var retracted = plan.Queues.First(queue => queue.Key == key).HasMaster &&
+                    IsCapsuleCollapseAllActiveForQueue(key);
                 if (retracted)
                 {
                     window.RetractIntoMaster(placement, animate);
@@ -3234,7 +3263,7 @@ public sealed partial class AppController : IDisposable
         {
             var key = queue.Key;
             var papers = queue.Papers;
-            if (papers.Count == 0)
+            if (!queue.HasMaster)
             {
                 continue;
             }

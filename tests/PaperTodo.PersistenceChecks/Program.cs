@@ -9,6 +9,7 @@ var checks = new (string Name, Action Run)[]
     ("new-workspace-and-legacy-markdown-defaults", NewWorkspaceAndLegacyMarkdownDefaults),
     ("paper-tabs-migrate-and-round-trip", PaperTabsMigrateAndRoundTrip),
     ("paper-tabs-authoritative-before-legacy-mirror", PaperTabsAreAuthoritativeBeforeLegacyMirror),
+    ("todo-planning-round-trip-and-normalization", TodoPlanningRoundTripAndNormalization),
     ("paper-background-preferences-are-core-settings", PaperBackgroundPreferencesAreCoreSettings),
     ("primary-save-faults-keep-a-loadable-generation", PrimarySaveFaultsKeepALoadableGeneration),
     ("backup-refresh-fault-keeps-old-backup", BackupRefreshFaultKeepsOldBackup),
@@ -185,6 +186,66 @@ static void PaperTabsMigrateAndRoundTrip()
            reloaded.ActiveTab.Content == "second markdown body" && reloaded.ActiveTab.TextZoom == 1.1 &&
            reloaded.Content == "second markdown body" && reloaded.Title == "第二笔记",
         "active note projection or its independent Markdown body did not survive save/reload");
+}
+
+static void TodoPlanningRoundTripAndNormalization()
+{
+    using var scope = new TempDirectory();
+    var store = NewStore(scope.Path, DurableAtomicFileWriter.Shared);
+    File.WriteAllText(store.FilePath, """
+        {"papers":[{"id":"legacy","type":"todo","title":"legacy","items":[
+          {"id":"second","text":"second","done":false,"order":9,"plannedByWeek":true},
+          {"id":"first","text":"first","done":false,"order":2}
+        ]}]}
+        """);
+    var legacy = store.Load().Papers.Single();
+    Assert(!legacy.AutoSortTodosByWeight &&
+           legacy.Items.Select(item => item.Id).SequenceEqual(["second", "first"]) &&
+           legacy.Items.All(item => item.Quadrant == TodoQuadrant.Unspecified &&
+                              item.PlannedDate == null && !item.PlannedByWeek) &&
+           legacy.Items.Select(item => item.Order).SequenceEqual([0, 1]),
+        "legacy defaults or no-plan normalization moved the manual array");
+
+    File.WriteAllText(store.FilePath, """
+        {"papers":[{
+          "id":"planned","autoSortTodosByWeight":true,
+          "tabs":[{"id":"tab","type":"todo","title":"planned","items":[
+            {"id":"q4","text":"quadrant","done":false,"order":0,"quadrant":4,"plannedDate":"2026-12-14","plannedByWeek":true},
+            {"id":"day","text":"past","done":false,"order":1,"quadrant":1,"plannedDate":"2020-01-02"},
+            {"id":"invalid","text":"invalid","done":false,"order":2,"quadrant":99,"plannedByWeek":true}
+          ]}],
+          "activeTabId":"tab",
+          "items":[{"id":"stale","text":"stale","done":false,"order":0}]
+        }]}
+        """);
+    var state = store.Load();
+    var paper = state.Papers.Single();
+    Assert(paper.AutoSortTodosByWeight && paper.Items.Select(item => item.Id).SequenceEqual(["q4", "day", "invalid"]) &&
+           paper.Items[0] is { Quadrant: TodoQuadrant.NotImportantNotUrgent, PlannedByWeek: true } item &&
+           item.PlannedDate == new DateOnly(2026, 12, 14) &&
+           paper.Items[1].PlannedDate == new DateOnly(2020, 1, 2) &&
+           paper.Items[2].Quadrant == TodoQuadrant.Unspecified && !paper.Items[2].PlannedByWeek,
+        "tabs did not retain plans or normalize invalid and no-plan metadata without reordering");
+    store.SaveJsonSync(store.SerializeState(state), version: 1);
+    using (var raw = JsonDocument.Parse(File.ReadAllText(store.FilePath)))
+    {
+        var saved = raw.RootElement.GetProperty("papers").EnumerateArray().Single();
+        var tabItems = saved.GetProperty("tabs").EnumerateArray().Single().GetProperty("items").EnumerateArray().ToArray();
+        var mirrorItems = saved.GetProperty("items").EnumerateArray().ToArray();
+        Assert(saved.GetProperty("autoSortTodosByWeight").GetBoolean() &&
+               tabItems[0].GetProperty("plannedDate").GetString() == "2026-12-14" &&
+               mirrorItems[0].GetProperty("plannedDate").GetString() == "2026-12-14" &&
+               tabItems[0].GetProperty("plannedByWeek").GetBoolean() &&
+               mirrorItems[0].GetProperty("plannedByWeek").GetBoolean(),
+            "authoritative tab and legacy active mirror did not receive the same planning fields");
+    }
+    var roundTripped = NewStore(scope.Path, DurableAtomicFileWriter.Shared).Load().Papers.Single();
+    Assert(roundTripped.AutoSortTodosByWeight && roundTripped.Items[0].PlannedByWeek &&
+           roundTripped.Items[0].PlannedDate == new DateOnly(2026, 12, 14) &&
+           roundTripped.Items[1].PlannedDate == new DateOnly(2020, 1, 2) &&
+           roundTripped.Items[0].Quadrant == TodoQuadrant.NotImportantNotUrgent &&
+           !roundTripped.Items[2].PlannedByWeek,
+        "paper sorting, quadrants, past days and week plans did not survive reopening");
 }
 
 static void PaperTabsAreAuthoritativeBeforeLegacyMirror()

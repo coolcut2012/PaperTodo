@@ -113,6 +113,48 @@ internal static partial class Program
         hub.CaptureTriggeredReminderChanges([before], [after], now)();
         Assert(full.Count == 1 && runtimeEvents.Count == 1, "Released subscribers received events.");
         Assert(!before.ReminderTriggered, "Previous snapshot was mutated.");
+        TodoMetadataEvents();
+    }
+
+    private static void TodoMetadataEvents()
+    {
+        var (controller, paper, item) = ReminderController();
+        var monday = new DateOnly(2026, 12, 14);
+        var tuesday = new DateOnly(2026, 12, 15);
+        item.Quadrant = TodoQuadrant.ImportantUrgent;
+        item.PlannedDate = monday;
+        item.PlannedByWeek = true;
+        var originalOrder = item.Order;
+        using var hub = controller.PaperBodyPluginEvents;
+        using var reader = BodyApi(controller, [PaperTodoPermissionNames.TodosRead]);
+        using var legacy = BodyApi(controller, [PaperTodoPermissionNames.TodosObserve]);
+        var full = new List<TodoChangedEvent>();
+        var redacted = new List<TodoChangedEvent>();
+        using var fullSub = reader.Subscribe(ReminderFilter(paper.Id), e => full.Add((TodoChangedEvent)e));
+        using var legacySub = legacy.Subscribe(ReminderFilter(paper.Id), e => redacted.Add((TodoChangedEvent)e));
+        var before = reader.ListTodos(paper.Id).Single();
+        Assert(before.Quadrant == 1 && before.PlannedDate == monday && before.PlannedByWeek,
+            "TodoSnapshot did not expose initial quadrant and week plan.");
+
+        item.Quadrant = TodoQuadrant.NotImportantUrgent;
+        item.PlannedDate = tuesday;
+        item.PlannedByWeek = false;
+        hub.ScanNow(PaperOperationContext.User());
+        // Paper title permission is separate: the captured baseline may legitimately redact it.
+        Assert(full.Count == 1 && full[0].ChangedFields == (TodoChangedFields.Quadrant | TodoChangedFields.Plan) &&
+            full[0].Before.Id == before.Id && full[0].Before.Text == before.Text &&
+            full[0].Before.Quadrant == 1 && full[0].Before.PlannedDate == monday &&
+            full[0].Before.PlannedByWeek && full[0].After.Quadrant == 3 &&
+            full[0].After.PlannedDate == tuesday && !full[0].After.PlannedByWeek &&
+            full[0].After.Order == originalOrder &&
+            !full[0].ChangedFields.HasFlag(TodoChangedFields.Order),
+            $"Quadrant/plan before-after diff emitted incorrect fields. Count={full.Count}; " +
+            (full.Count == 0 ? "no event" :
+                $"fields={full[0].ChangedFields}; before={full[0].Before}; after={full[0].After}"));
+        Assert(redacted.Count == 1 && redacted[0].Before.Quadrant == 0 && redacted[0].After.Quadrant == 0 &&
+            redacted[0].Before.PlannedDate == null && redacted[0].After.PlannedDate == null &&
+            !redacted[0].Before.PlannedByWeek && !redacted[0].After.PlannedByWeek,
+            "Observe-only before/after snapshots leaked quadrant or plan metadata.");
     }
 
     private static void ReminderAdvance()

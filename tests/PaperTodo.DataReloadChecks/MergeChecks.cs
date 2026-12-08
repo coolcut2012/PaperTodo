@@ -77,6 +77,7 @@ internal static partial class Program
 
     private static void MergeIndependentEdits()
     {
+        MergeTodoPlanningAtomically();
         ConflictResolutionChecks();
         using var s = new Scope();
         s.Memory.Papers[0].Title = "local";
@@ -99,6 +100,55 @@ internal static partial class Program
                 "opt-in merge added obsolete persistent revision tracking");
         Require(s.Store.PreviewExternalMerge(preview.State, 3, s.BaselineJson).Result.Outcome == "unchanged",
                 "identical current and disk state should require no merge");
+    }
+
+    private static void MergeTodoPlanningAtomically()
+    {
+        using (var s = new Scope())
+        {
+            var item = s.Memory.Papers.Single(p => p.Id == "todo").Items[0];
+            item.Text = "independent local text";
+            item.Quadrant = TodoQuadrant.ImportantNotUrgent;
+            var disk = s.Read();
+            var incoming = ActiveBody(disk, 1)["items"]!.AsArray()[0]!.AsObject();
+            incoming["plannedDate"] = "2026-12-14";
+            incoming["plannedByWeek"] = true;
+            s.Write(disk);
+            var preview = s.Store.PreviewExternalMerge(s.Memory, 2, s.BaselineJson);
+            var merged = preview.State?.Papers.Single(p => p.Id == "todo").Items[0];
+            Require(preview.Conflicts is { Count: 0 } && merged?.Text == item.Text &&
+                    merged.Quadrant == TodoQuadrant.ImportantNotUrgent &&
+                    merged.PlannedDate == new DateOnly(2026, 12, 14) && merged.PlannedByWeek,
+                "independent text, quadrant and plan edits did not merge");
+            StateReloadModels.Apply(s.Memory, preview.State!);
+            Require(ReferenceEquals(item, s.Memory.Papers.Single(p => p.Id == "todo").Items[0]) &&
+                    item.Quadrant == TodoQuadrant.ImportantNotUrgent &&
+                    item.PlannedDate == new DateOnly(2026, 12, 14) && item.PlannedByWeek,
+                "in-place reconcile lost planning fields or todo identity");
+        }
+
+        using (var s = new Scope())
+        {
+            var item = s.Memory.Papers.Single(p => p.Id == "todo").Items[0];
+            item.PlannedDate = new DateOnly(2026, 12, 15);
+            var disk = s.Read();
+            var incoming = ActiveBody(disk, 1)["items"]!.AsArray()[0]!.AsObject();
+            incoming["plannedDate"] = "2026-12-14";
+            incoming["plannedByWeek"] = true;
+            s.Write(disk);
+            var preview = s.Store.PreviewExternalMerge(s.Memory, 2, s.BaselineJson);
+            Require(preview.Conflicts is { Count: > 0 } &&
+                    preview.State!.Papers.Single(p => p.Id == "todo").Items[0] is {
+                        PlannedDate: not null, PlannedByWeek: false
+                    } local && local.PlannedDate == new DateOnly(2026, 12, 15),
+                "cross-side date/granularity split formed a hybrid instead of a visible conflict");
+            s.Store.CommitExternalMerge(ResolvePreview(preview, ConflictChoice.KeepExternal),
+                preview.ObservedDiskJson!, 2);
+            var saved = s.Store.Load().Papers.Single(p => p.Id == "todo").Items[0];
+            Require(saved.PlannedDate == new DateOnly(2026, 12, 14) && saved.PlannedByWeek &&
+                    saved.Order == 0,
+                "external plan choice did not keep date and granularity atomic or changed manual order");
+        }
     }
 
     private static void MergeOriginalBaseline()

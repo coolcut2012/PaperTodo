@@ -1445,6 +1445,30 @@ When off, open at the docked edge or remembered position.</value>
   <data name="ColorSchemeNeutral" xml:space="preserve">
     <value>Neutral</value>
   </data>
+  <data name="ColorSchemeTech" xml:space="preserve">
+    <value>Tech cyan</value>
+  </data>
+  <data name="TechThemeCardTitle" xml:space="preserve">
+    <value>Aurora glass · Tech</value>
+  </data>
+  <data name="TechThemeCardDescription" xml:space="preserve">
+    <value>Native frosted glass reveals the desktop, with a cool cyan wash and subtle highlights. Text stays crisp.</value>
+  </data>
+  <data name="ApplyTechTheme" xml:space="preserve">
+    <value>Apply tech theme</value>
+  </data>
+  <data name="TechThemeApplied" xml:space="preserve">
+    <value>Tech theme applied</value>
+  </data>
+  <data name="TipTechTheme" xml:space="preserve">
+    <value>Apply dark mode, the Tech cyan palette and Aurora glass together, preserving your material transparency. Native backdrops require Windows 11 22H2 or later; switching from a layered window prompts for a restart. A solid background is used when transparency is disabled, high contrast is enabled or native APIs are unavailable. Capsules and menus keep their opaque, lightweight backgrounds.</value>
+  </data>
+  <data name="SkinAuroraGlass" xml:space="preserve">
+    <value>Aurora glass</value>
+  </data>
+  <data name="TipSkinAuroraGlass" xml:space="preserve">
+    <value>Native Acrylic with a cyan-tinted wash and fine corner accents. Adjust material transparency without fading text or controls.</value>
+  </data>
   <data name="SettingsPaperSkin" xml:space="preserve">
     <value>Skin (experimental)</value>
   </data>
@@ -1847,4 +1871,24 @@ Resolve the file access problem and retry, or choose “Rebuild workspace” to 
 <data name="TipPluginBodyTypes" xml:space="preserve">
     <value>Notes use the built-in Markdown editor by default. After installing a plugin that provides a custom interface, right-click a note and choose “Body type” to switch that note to a plugin panel, such as a clock. The original note content is preserved and you can switch back to Markdown at any time.</value>
   </data>
+  <data name="MenuTodoQuadrant" xml:space="preserve"><value>Quadrant</value></data>
+  <data name="TodoQuadrantImportantUrgent" xml:space="preserve"><value>Important and urgent</value></data>
+  <data name="TodoQuadrantImportantNotUrgent" xml:space="preserve"><value>Important, not urgent</value></data>
+  <data name="TodoQuadrantNotImportantUrgent" xml:space="preserve"><value>Urgent, not important</value></data>
+  <data name="TodoQuadrantNotImportantNotUrgent" xml:space="preserve"><value>Not important, not urgent</value></data>
+  <data name="TodoQuadrantClear" xml:space="preserve"><value>Clear quadrant</value></data>
+  <data name="MenuTodoInsertDate" xml:space="preserve"><value>Insert date</value></data>
+  <data name="TodoPlanToday" xml:space="preserve"><value>Today</value></data>
+  <data name="TodoPlanTomorrow" xml:space="preserve"><value>Tomorrow</value></data>
+  <data name="TodoPlanThisWeek" xml:space="preserve"><value>This week</value></data>
+  <data name="TodoPlanNextWeek" xml:space="preserve"><value>Next week</value></data>
+  <data name="TodoPlanWholeWeek" xml:space="preserve"><value>Whole week</value></data>
+  <data name="TodoPlanChooseDate" xml:space="preserve"><value>Choose date…</value></data>
+  <data name="TodoPlanClearDate" xml:space="preserve"><value>Clear date</value></data>
+  <data name="TodoPlanCalendarTitle" xml:space="preserve"><value>Choose planned date</value></data>
+  <data name="TodoPlanWeekShort" xml:space="preserve"><value>Week</value></data>
+  <data name="TodoDisplayOrder" xml:space="preserve"><value>Todo order</value></data>
+  <data name="TodoOrderManual" xml:space="preserve"><value>Manual order</value></data>
+  <data name="TodoOrderByWeight" xml:space="preserve"><value>Sort by quadrant weight</value></data>
+  <data name="TodoWeightedDragExplanation" xml:space="preserve"><value>This paper is sorted by quadrant weight. To drag manually, use More → Todo order → Manual order.</value></data>
 </root>

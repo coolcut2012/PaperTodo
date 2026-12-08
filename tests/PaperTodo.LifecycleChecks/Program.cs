@@ -11,7 +11,7 @@ internal static class Program
 {
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic;
     private const string FixtureMarker = ".papertodo-lifecycle-fixture";
-    private static readonly string[] Cases = ["native-free-queue-review", "native-free-queues", "startup", "missing-monitor", "master-queue-transfer", "master-queue-cancel", "master-queue-drag-preparation", "master-queue-drop-handoff", "master-queue-membership", "master-queue-mutations", "master-queue-hide", "master-queue-hidden-retains-collapse", "master-queue-disconnect", "master-queue-merge", "master-queue-merge-collapsed", "master-queue-lightweight-handoff", "controller-hide-create-reentry", "controller-hide-show-reentry", "controller-zorder-create-reentry", "controller-close-delete-reentry", "todo-visibility", "real-exit", "early-expand", "edge-expand-foreground", "expanded-paper-display-recovery", "cancel-prewarm", "real-exit-scripts", "early-exit", "todo-context-menu", "todo-history", "paper-tabs", "paper-bottom-bar", "paper-bindings", "plugin-capsule-preview"];
+    private static readonly string[] Cases = ["default-capsules", "native-free-queue-review", "native-free-queues", "startup", "missing-monitor", "master-queue-transfer", "master-queue-cancel", "master-queue-drag-preparation", "master-queue-drop-handoff", "master-queue-membership", "master-queue-mutations", "master-queue-hide", "master-queue-hidden-retains-collapse", "master-queue-disconnect", "master-queue-merge", "master-queue-merge-collapsed", "master-queue-lightweight-handoff", "controller-hide-create-reentry", "controller-hide-show-reentry", "controller-zorder-create-reentry", "controller-close-delete-reentry", "todo-visibility", "real-exit", "early-expand", "edge-expand-foreground", "expanded-paper-display-recovery", "cancel-prewarm", "real-exit-scripts", "early-exit", "todo-context-menu", "todo-planning", "todo-history", "paper-tabs", "paper-bottom-bar", "paper-bindings", "plugin-capsule-preview"];
 
     [STAThread]
     private static int Main(string[] args)
@@ -56,6 +56,11 @@ internal static class Program
             app.Exit += (_, _) => Console.WriteLine("WPF_EXIT_COMPLETED");
             app.Run();
             return result;
+        }
+        if (args is ["--list-cases"])
+        {
+            Console.WriteLine(string.Join(", ", Cases));
+            return 0;
         }
         try
         {
@@ -146,6 +151,12 @@ internal static class Program
 
     private static async Task RunFixture(string name, Action completeExpectedExit)
     {
+        if (name == "default-capsules")
+        {
+            await DefaultCapsuleChecks.Run();
+            return;
+        }
+
         if (name == "todo-visibility")
         {
             await TodoVisibilityChecks.Run();
@@ -217,7 +228,7 @@ internal static class Program
         }
         if (name.StartsWith("controller-"))
             state.CapsuleCollapseAllActiveQueues["|" + DeepCapsuleSides.Right] = true;
-        if (name is "todo-context-menu" or "paper-bindings")
+        if (name is "todo-context-menu" or "todo-planning" or "paper-bindings")
             TodoContextMenuChecks.Prepare(state);
         if (name == "paper-bindings")
         {
@@ -277,9 +288,15 @@ internal static class Program
                 await ExpandedPaperDisplayRecoveryChecks.Run(controller, windows);
                 return;
             }
+            if (name == "todo-planning")
+            {
+                await TodoContextMenuChecks.RunPlanning(controller, windows);
+                return;
+            }
             if (name == "todo-context-menu")
             {
                 await TodoContextMenuChecks.Run(controller, windows);
+                await TodoContextMenuChecks.RunPlanning(controller, windows);
                 return;
             }
             if (name == "paper-bindings")
@@ -678,7 +695,7 @@ internal static class Program
             await Task.Delay(10);
         }
     }
-    private static void Require(bool condition, string message)
+    internal static void Require(bool condition, string message)
     {
         if (!condition) throw new InvalidOperationException(message);
     }

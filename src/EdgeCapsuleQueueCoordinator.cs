@@ -80,7 +80,8 @@ internal static class EdgeCapsuleQueueCoordinator
         foreach (var key in queueOrder)
         {
             var papers = queueMembers[key];
-            var hasMaster = showMaster && papers.Count > 0 && (masterForQueue?.Invoke(key) ?? true);
+            // A single capsule needs no separate queue-collapse affordance.
+            var hasMaster = showMaster && papers.Count > 1 && (masterForQueue?.Invoke(key) ?? true);
             var visualOffset = hasMaster ? 1 : 0;
             var slotCount = papers.Count + visualOffset;
             queues.Add(new EdgeCapsuleQueue(key, papers, hasMaster));

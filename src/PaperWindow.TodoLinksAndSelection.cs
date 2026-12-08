@@ -588,7 +588,7 @@ public sealed partial class PaperWindow
             return null;
         }
 
-        var orderedIds = OrderedItems().Select(item => item.Id).ToList();
+        var orderedIds = DisplayOrderedItems().Select(item => item.Id).ToList();
         var anchorIndex = orderedIds.IndexOf(state.AnchorItemId);
         var targetIndex = anchorIndex + direction;
         return anchorIndex >= 0 && targetIndex >= 0 && targetIndex < orderedIds.Count
@@ -598,7 +598,7 @@ public sealed partial class PaperWindow
 
     private void SelectTodoRange(string anchorItemId, string targetItemId)
     {
-        var orderedIds = OrderedItems().Select(item => item.Id).ToList();
+        var orderedIds = DisplayOrderedItems().Select(item => item.Id).ToList();
         var anchorIndex = orderedIds.IndexOf(anchorItemId);
         var targetIndex = orderedIds.IndexOf(targetItemId);
         if (anchorIndex < 0 || targetIndex < 0)
@@ -675,7 +675,7 @@ public sealed partial class PaperWindow
 
     private List<PaperItem> SelectedTodoItems()
     {
-        return OrderedItems()
+        return DisplayOrderedItems()
             .Where(item => _selectedTodoItemIds.Contains(item.Id))
             .ToList();
     }

@@ -29,6 +29,7 @@ This manual is for everyday users of PaperTodo. Start with [1. Quick Start](#1-q
   - [3.3 Completed Items](#33-completed-items)
   - [3.4 Linking Papers and Local Files](#34-linking-papers-and-local-files)
   - [3.5 Todo Reminders](#35-todo-reminders)
+  - [3.6 Quadrants and Planned Dates](#36-quadrants-and-planned-dates)
 - [4. Note Papers](#4-note-papers)
   - [4.1 Rendering Levels and Editing](#41-rendering-levels-and-editing)
   - [4.2 Supported Markdown Syntax](#42-supported-markdown-syntax)
@@ -85,7 +86,7 @@ Download the portable Windows x64 build from the GitHub [Releases page](https://
 
 When you start `PaperTodo.exe`:
 
-- A default todo paper opens in the center of the desktop;
+- Only the first todo paper's edge capsule appears by default. Other papers remain available from the tray without appearing on the desktop. Upgraded data receives this clean default layout once without deleting any notes or todos; later manual visibility and capsule layouts are still saved. A single capsule has no separate queue-collapse button.
 - The PaperTodo icon stays in the Windows notification area (system tray).
 
 PaperTodo has no central management window. Each paper is an independent desktop window, and the tray icon is the global entry point. **Double-click the tray icon** to bring papers back into view if they are covered or off-screen.
@@ -94,7 +95,7 @@ Each workspace supports up to **200 papers**. Collapsing or hiding a paper prese
 
 ### 1.3 Getting Started with Your First Paper
 
-1. **Add a todo**: Type in the blank row and press <kbd>Enter</kbd> to add another item below.
+1. **Add a todo**: Click the default todo capsule to open it, then type in the blank row and press <kbd>Enter</kbd> to add another item below. Use **＋** in the top bar to add multiple todo or note tabs within the first paper.
 2. **Mark complete**: Check the box on the left to cross out the item.
 3. **Move and pin**: Drag an empty area of the top bar; click the pin icon to toggle always-on-top.
 4. **Collapse to a capsule**: Click the top-right button. With capsule mode and edge docking enabled, the paper folds into the screen edge.
@@ -242,6 +243,26 @@ Todo reminders are on by default. Right-click a todo to set a reminder. To show 
 - **Due notification**: PaperTodo locates and highlights the item and sends a tray notification. Enable reminder sound and choose a system sound in Settings when you want an audible alert (a valid `papertodo.wav` beside `PaperTodo.exe` takes priority over the selected system sound).
 
 Reminders require PaperTodo to remain running with that workspace active; inactive workspaces do not run reminders in the background. An installed reminder-handling plugin may present the alert instead of PaperTodo.
+
+### 3.6 Quadrants and Planned Dates
+
+Right-click a todo and open **Quadrant**. Choose **Important and urgent**, **Important, not urgent**, **Urgent, not important**, or **Not important, not urgent**. A classified item shows a compact 2×2 marker; click it to change the selection. Use **Clear quadrant** to return it to unclassified. Quadrants are only selected by you; they are not inferred from text, dates, or reminders.
+
+Each paper has its own **More → Todo order** choice:
+
+- **Manual order**: retains the existing drag-to-reorder behavior.
+- **Sort by quadrant weight**: important/urgent items have weight 3, important/not-urgent 2, not-important/urgent 1, and other items 0. Ties place planned dates in ascending order, undated items last, and then retain the original manual sequence. This changes only the displayed sequence: switch back to Manual order to recover the previous arrangement. Drag ordering is unavailable while weighted ordering is active.
+
+#### Insert a date or weekday from the context menu
+
+1. Right-click a todo and select **Insert date**.
+2. Choose today, tomorrow, or a weekday this or next week. **Whole week** is also available for next week. Every weekday action also shows its concrete date.
+3. Select **Choose date…** to pick any past or future day from the calendar.
+4. Click the inline date marker to change it, or use **Clear date** to remove the plan.
+
+A day plan records when you intend to handle the item. A whole-week plan uses Monday through Sunday and stores that absolute week rather than moving whenever the app starts. A past plan does not roll forward or change its quadrant automatically, and future items remain on the same paper. Completing or uncompleting an item retains its quadrant and plan; if auto-clear is enabled, the item is still removed according to that setting and can be restored with Undo.
+
+Planned dates are independent of **Todo reminders**. Inserting a date does not change the todo text or create a notification. Set a reminder time separately when you want a tray alert.
 
 ---
 
@@ -502,9 +523,9 @@ See [4.1 Rendering Levels and Editing](#41-rendering-levels-and-editing) for Mar
 Open **Style & Text** to adjust these options.
 
 - **Hover hints and animations** can be toggled separately. **Enable fast animations** shortens transitions without changing reminder timing and is off by default.
-- **Themes & palettes**: Follow system, Light, Dark; Paper (Warm Paper), Ink, Forest, Rose, Ice Blue, and Neutral palettes.
-- **Skins**: Default paper, Mica, Acrylic, Clear Acrylic, Tracing paper, Aero glass, and Pixel. New installations use Acrylic by default for a frosted-glass look; saved skin choices and legacy Mica settings are kept. Each skin has independent color customization.
-- **Native materials**: Require **Windows 11 22H2 or later**; exit and reopen when prompted on first use. Unsupported systems or disabled system transparency fall back to solid colors.
+- **Themes & palettes**: Follow system, Light, Dark; Paper (Warm Paper), Ink, Forest, Rose, Tech cyan, Ice Blue, and Neutral palettes. The **Aurora glass · Tech** card applies Dark, Tech cyan and Aurora glass together while preserving your material transparency. Each option remains independently adjustable afterward.
+- **Skins**: Default paper, Mica, Acrylic, Clear Acrylic, Tracing paper, Aero glass, Aurora glass, and Pixel, each with independent color customization. New installations use Acrylic by default for a frosted-glass look; saved skin choices and legacy Mica settings are kept. Aurora glass combines native Acrylic with a cool cyan wash and fine corner highlights.
+- **Native materials**: Require **Windows 11 22H2 or later**; exit and reopen when prompted on first use. Unsupported systems, disabled transparency, high contrast or native API failures fall back to solid colors.
 - **Material transparency**: Five levels adjust the material backdrop on expanded papers and Settings without fading text (distinct from window opacity). Capsules and menus always use lightweight opaque backgrounds.
 - **Typography**: Font presets include Language default, YaHei, and DengXian, with overall scaling, per-area size/bold controls, and Standard / Soft / Sharp text rendering.
 - **Content spacing**: In the font settings, **Line spacing** applies to notes while editing and browsing. **Item spacing** adjusts the gap between to-dos, including ones that wrap onto several lines. Both settings are shown only in Advanced mode, each with Small, Medium and Large levels and a Medium default. Use Tab to focus a selector and the left or right arrow to change it.
@@ -565,9 +586,9 @@ Runnable examples in `plugins/` include a native clock, Pomodoro timer, review a
 
 The **Webhook event-forwarding plugin** routes paper, todo, note-change, and upcoming todo-reminder events to HTTP(S) URLs by event type. Route changes take effect immediately. See the [Webhook plugin guide](../plugin-samples/PaperTodo.Plugin.Webhook/README.en.md) for installation, configuration, and forwarding details.
 
-**Codex CLI Bridge** requires Codex CLI to be installed and signed in on your computer:
+**Codex CLI Bridge** is a sample plugin, disabled by default so it neither creates a hidden paper nor shows Codex actions in todo rows or paper top bars. To use it, enable it in "Settings → Plugins", then either turn on **Enable on startup** and restart PaperTodo, or select the plugin under an existing note paper's **Body type**. Codex CLI must also be installed and signed in on your computer. Disabling and re-enabling the plugin preserve existing papers and settings.
 
-- **Two entry points**: A todo row's `Codex` / `>_` action sends that item along with linked papers, file paths, or supported images; the top-bar `>_` button sends the full text of the current todo or built-in Markdown note.
+- **Two entry points**: After enabling the plugin and creating its prompt paper, a todo row's `Codex` / `>_` action sends that item along with linked papers, file paths, or supported images; the top-bar `>_` button sends the full text of the current todo or built-in Markdown note.
 - **Foreground vs. background execution**: **Both entry points open a foreground PowerShell window by default** and keep it open after completion. Enable **Run in background** in plugin settings to run both entry points silently.
 - **Prompt paper**: The `Codex CLI` prompt paper starts hidden by default; open it via "Settings → Plugins → Codex CLI Bridge → More settings → Edit prompt". Hiding it keeps global buttons active; deleting the plugin's last paper stops its background service and removes its global buttons.
 - **Model, reasoning, and language**: Defaults to model `gpt-6-astra` and `xhigh` reasoning; leave either blank to use your local Codex CLI config. The UI and unedited default prompt follow PaperTodo's language, while user-edited prompts are preserved.
@@ -632,6 +653,7 @@ Use these arguments in shortcuts, scripts, or launchers (visibility and creation
 | `PaperTodo.exe --new-todo` | `PaperTodo.exe todo` | Create a todo paper |
 | `PaperTodo.exe --new-note` | `PaperTodo.exe note` | Create a note paper |
 | `PaperTodo.exe --exit` | `PaperTodo.exe quit` | Save and exit |
+| `PaperTodo.exe --apply-tech-theme` | None | Apply the Aurora glass · Tech theme; save and restart automatically if native material windows are not active |
 | `PaperTodo.exe --mcp` | None | Start the connection process for an MCP client (see [Local MCP interface](#local-mcp-interface)) |
 | `PaperTodo.exe --import-note-image --paper-id <note-id>` | None | Import an image from binary standard input; PaperTodo must already be running with MCP additive writes allowed |
 

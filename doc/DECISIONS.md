@@ -84,6 +84,7 @@
 | D-072 | Ctrl 整队拖拽归属胶囊自由队列 | Accepted | Edge / 队列 |
 | D-073 | 默认纸片缩放使用预计算高斯九宫格阴影 | Accepted | Paper / Rendering / performance |
 | D-074 | 背景偏好并入工作区设置 | Accepted | 外观 / 持久化 |
+| D-076 | Todo 象限元数据与权重视图不覆盖手动次序 | Accepted | Todo / 排序 / 持久化 |
 
 ## 维护规则
 
@@ -2245,3 +2246,33 @@ The preview should show an available landing rather than make a target continuou
 
 - `src/PaperBottomBarLayout.cs`、`src/PaperWindow.PluginBottomBar.cs`、`src/AppController.PluginBottomBar.cs`。
 - `tests/PaperTodo.LifecycleChecks/PaperBottomBarChecks.cs`、`plugin-samples/PaperTodo.Plugin.BottomBarWeb/`。
+
+## D-076 — Todo 象限元数据与权重视图不覆盖手动次序
+
+**Status:** Accepted
+
+### Context
+
+用户需要按“重要 / 紧急”选择四象限并自动排序，同时支持下周整周和具体星期的计划。现有 Todo 已有可拖拽的手动 `Order` 和通知型 `ReminderAt`，但没有优先级和日历计划。用户确认权重视图与手动顺序按纸片切换，随后明确将日期和星期入口改为右键选择，而不是输入文本表达式。
+
+### Decision
+
+- 象限是可选事项元数据。未分类与用户明确选择“不重要、不紧急”保留区别；权重固定派生为 3 / 2 / 1 / 0，不存储派生权重。
+- 每张纸独立的权重视图只改变显示，不把计算结果写回 `_paper.Items` 或 `Order`。同权重先按计划日期再按手动 `Order`，完成置底沿用现有设置。
+- 日计划使用 `DateOnly`；周计划保存实际周一和按周粒度。选择“下周”后立即确定绝对周，不在启动时重新解释。
+- 右键菜单负责具体日、星期、整周和清除，日历提供其他日期。计划不复用提醒，修改正文也不充当日期存储协议。
+- 公共 Todo 快照与 mutation 使用插件 API 2.6 的加法字段，保留 2.5 底栏边界；外部更新通过现有 `PaperCommandService` 权限、回滚和事件体系，象限与计划变化独立于提醒。
+
+### Why
+
+这一组合保留桌面纸片原有的直接操作和手动整理价值，避免自动重排造成隐藏写入、撤销噪声和外部次序冲突。绝对日历日期消除了“明天 / 下周”随时间漂移的问题。显式入口避免了自然语言解析误吞标题，且不要求用户为了计划设置通知。
+
+### Consequences
+
+所有 Todo 拷贝、空行清理、撤销、回滚、状态合并和外部快照都必须携带新元数据。完整纸片与边缘预览共用比较器；如果增加新的显示状态，需要明确区分 mutation 的手动次序和展示序列。周计划不是截止时间，不自动转为紧急或提醒，也不默认扩展成独立看板。
+
+### Evidence
+
+- 本次需求中用户确认了四象限、周级计划、结构日期与纸级排序模式，并将文本输入方案修正为右键选择。
+- `src/Models.cs`、`src/TodoPlanningRules.cs`、`src/TodoRules.cs`、`src/PaperWindow.TodoPlanning.cs`、`src/StateJsonMerge.cs`、`PaperTodo.Plugin.Abstractions/PaperTodoHostContracts.cs`。
+- `tests/PaperTodo.SettingsApiChecks/TodoPlanningBehavior.cs`、`tests/PaperTodo.LifecycleChecks/TodoContextMenuChecks.cs`、`tests/PaperTodo.LifecycleChecks/TodoHistoryChecks.cs`、`tests/PaperTodo.DataReloadChecks/MergeChecks.cs`。

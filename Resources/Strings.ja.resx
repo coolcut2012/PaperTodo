@@ -1445,6 +1445,30 @@ PaperTodo を手動でもう一度開いてください。問題が繰り返さ�
   <data name="ColorSchemeNeutral" xml:space="preserve">
     <value>ニュートラル</value>
   </data>
+  <data name="ColorSchemeTech" xml:space="preserve">
+    <value>テックシアン</value>
+  </data>
+  <data name="TechThemeCardTitle" xml:space="preserve">
+    <value>オーロラガラス · テック</value>
+  </data>
+  <data name="TechThemeCardDescription" xml:space="preserve">
+    <value>ネイティブのすりガラスにシアンの半透明色と控えめなハイライトを合わせ、文字を鮮明に保ちます。</value>
+  </data>
+  <data name="ApplyTechTheme" xml:space="preserve">
+    <value>テックテーマを適用</value>
+  </data>
+  <data name="TechThemeApplied" xml:space="preserve">
+    <value>テックテーマ適用済み</value>
+  </data>
+  <data name="TipTechTheme" xml:space="preserve">
+    <value>ダークモード、テックシアン配色、オーロラガラスをまとめて有効にし、透明度は維持します。Windows 11 22H2 以降が必要で、初回の切り替え時は再起動を案内します。透明効果が無効、高コントラストが有効、または API を利用できない場合は不透明背景になります。カプセルとメニューは不透明の軽量背景を維持します。</value>
+  </data>
+  <data name="SkinAuroraGlass" xml:space="preserve">
+    <value>オーロラガラス</value>
+  </data>
+  <data name="TipSkinAuroraGlass" xml:space="preserve">
+    <value>ネイティブアクリルにシアンの透光色と細い角のアクセントを加えます。文字や操作部を薄くせず透明度を調整できます。</value>
+  </data>
   <data name="SettingsPaperSkin" xml:space="preserve">
     <value>スキン（実験）</value>
   </data>
@@ -1847,4 +1871,24 @@ PaperTodo を手動でもう一度開いてください。問題が繰り返さ�
 <data name="TipPluginBodyTypes" xml:space="preserve">
     <value>ノートは既定で内蔵 Markdown エディターを使用します。独自の画面を提供するプラグインをインストールした後、ノートを右クリックして「本文の種類」を選ぶと、そのノートを時計などのプラグインパネルに切り替えられます。元のノート内容は保持され、いつでも Markdown に戻せます。</value>
   </data>
+  <data name="MenuTodoQuadrant" xml:space="preserve"><value>重要度・緊急度</value></data>
+  <data name="TodoQuadrantImportantUrgent" xml:space="preserve"><value>重要・緊急</value></data>
+  <data name="TodoQuadrantImportantNotUrgent" xml:space="preserve"><value>重要・緊急ではない</value></data>
+  <data name="TodoQuadrantNotImportantUrgent" xml:space="preserve"><value>緊急・重要ではない</value></data>
+  <data name="TodoQuadrantNotImportantNotUrgent" xml:space="preserve"><value>重要ではない・緊急ではない</value></data>
+  <data name="TodoQuadrantClear" xml:space="preserve"><value>分類をクリア</value></data>
+  <data name="MenuTodoInsertDate" xml:space="preserve"><value>日付を挿入</value></data>
+  <data name="TodoPlanToday" xml:space="preserve"><value>今日</value></data>
+  <data name="TodoPlanTomorrow" xml:space="preserve"><value>明日</value></data>
+  <data name="TodoPlanThisWeek" xml:space="preserve"><value>今週</value></data>
+  <data name="TodoPlanNextWeek" xml:space="preserve"><value>来週</value></data>
+  <data name="TodoPlanWholeWeek" xml:space="preserve"><value>週全体</value></data>
+  <data name="TodoPlanChooseDate" xml:space="preserve"><value>日付を選択…</value></data>
+  <data name="TodoPlanClearDate" xml:space="preserve"><value>日付をクリア</value></data>
+  <data name="TodoPlanCalendarTitle" xml:space="preserve"><value>計画日を選択</value></data>
+  <data name="TodoPlanWeekShort" xml:space="preserve"><value>週</value></data>
+  <data name="TodoDisplayOrder" xml:space="preserve"><value>ToDoの並び順</value></data>
+  <data name="TodoOrderManual" xml:space="preserve"><value>手動</value></data>
+  <data name="TodoOrderByWeight" xml:space="preserve"><value>象限の重み順</value></data>
+  <data name="TodoWeightedDragExplanation" xml:space="preserve"><value>象限の重み順で表示中です。手動でドラッグするには、その他 → ToDoの並び順 → 手動を選択してください。</value></data>
 </root>

@@ -121,11 +121,16 @@ public partial class App : Application
         if (!_singleInstance.TryAcquire())
         {
             var exitCode = _singleInstance.SignalPrimaryInstance(e.Args,
-                waitForResult: startupCommand.Kind == StartupCommandKind.EnableMcpForCodex);
+                waitForResult: startupCommand.Kind is StartupCommandKind.EnableMcpForCodex or
+                    StartupCommandKind.ApplyTechTheme);
             if (exitCode != 0 && startupCommand.Kind == StartupCommandKind.EnableMcpForCodex)
                 Console.Error.WriteLine(exitCode == 1
                     ? "PaperTodo did not enable MCP. Check the Codex plugin and its Allow MCP setting."
                     : "PaperTodo did not return an MCP enable result.");
+            if (exitCode != 0 && startupCommand.Kind == StartupCommandKind.ApplyTechTheme)
+                Console.Error.WriteLine(exitCode == 1
+                    ? "PaperTodo did not apply the theme. Check that appearance settings are writable and saved."
+                    : "PaperTodo did not return an apply-theme result.");
             _singleInstance.Dispose();
             _singleInstance = null;
             Shutdown(exitCode);
@@ -194,7 +199,8 @@ public partial class App : Application
         var handlesInitialVisibility = startupCommand.Kind is
             StartupCommandKind.Hide or StartupCommandKind.Toggle;
         await _controller.StartAsync(
-            createDefaultPaper: !startupCommand.CreatesPaper,
+            createDefaultPaper: !startupCommand.CreatesPaper &&
+                startupCommand.Kind != StartupCommandKind.ApplyTechTheme,
             initialVisibilityCommand: handlesInitialVisibility
                 ? startupCommand.Kind
                 : StartupCommandKind.None);

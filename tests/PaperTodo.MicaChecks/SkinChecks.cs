@@ -72,7 +72,7 @@ internal static class SkinChecks
     private static void CheckAuxiliaryContent(AppController controller)
     {
         // One native recipe and one locally painted skin exercise the two rendering paths.
-        foreach (var skin in new[] { PaperSkins.Acrylic, PaperSkins.Pixel })
+        foreach (var skin in new[] { PaperSkins.Acrylic, PaperSkins.AuroraGlass, PaperSkins.Pixel })
         foreach (var capsule in new[] { false, true })
         {
             controller.State.PaperSkin = skin;
@@ -316,7 +316,6 @@ internal static class SkinChecks
         Program.Assert(nativeTarget == hwnd,
             $"{scenario}: painted edge must receive native input " +
             $"(target={nativeTarget}, paper={hwnd}, point={origin.X},{origin.Y})");
-
         try
         {
             // Win32 enters a modal sizing loop on mouse-down; inject the entire

@@ -41,6 +41,11 @@ internal static class StateJsonMerge
     private static bool SameQuickLaunch(JsonObject left, JsonObject right) =>
         QuickLaunchFields.All(key => Same(Member(left, key), Member(right, key)));
 
+    private static readonly string[] PlanFields = ["plannedDate", "plannedByWeek"];
+
+    private static bool SamePlan(JsonObject left, JsonObject right) =>
+        PlanFields.All(key => Same(Member(left, key), Member(right, key)));
+
     private static Value MergeValue(Value baseline, Value memory, Value external, string path,
         List<string> applied, List<StateMergeConflict> conflicts, bool todoItem = false)
     {
@@ -52,6 +57,8 @@ internal static class StateJsonMerge
             // the paper's single conflict choice, including fields changed on only one side.
             var targetConflict = todoItem && !SameQuickLaunch(b, m) && !SameQuickLaunch(b, e) &&
                 !SameQuickLaunch(m, e);
+            var planConflict = todoItem && !SamePlan(b, m) && !SamePlan(b, e) &&
+                !SamePlan(m, e);
             var result = new JsonObject();
             foreach (var key in b.Select(x => x.Key).Concat(m.Select(x => x.Key)).Concat(e.Select(x => x.Key)).Distinct(StringComparer.Ordinal))
             {
@@ -62,7 +69,8 @@ internal static class StateJsonMerge
                 Value value;
                 if (todoItem && key is ("reminderAt" or "reminderTriggered"))
                     value = MergeReminderField(key, b, m, e, field, applied, conflicts);
-                else if (targetConflict && QuickLaunchFields.Contains(key) && !Same(local, incoming))
+                else if ((targetConflict && QuickLaunchFields.Contains(key) ||
+                          planConflict && PlanFields.Contains(key)) && !Same(local, incoming))
                     value = RecordConflict(original, local, incoming, field, conflicts);
                 else
                     value = MergeValue(original, local, incoming, field, applied, conflicts);

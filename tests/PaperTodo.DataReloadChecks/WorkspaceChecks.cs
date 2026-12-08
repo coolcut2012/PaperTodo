@@ -21,7 +21,6 @@ internal static partial class Program
     {
         var checks = new (string Name, Action Run)[]
         {
-            ("explicit state field ownership and fail-closed inheritance", WorkspaceFieldScopeChecks),
             ("legacy main and numbered paths", WorkspacePathsAndLegacy),
             ("recover missing workspace numbers from readable core files", WorkspaceCatalogDiscovery),
             ("main catalog updates preserve content and fence old writers", WorkspaceMetadataWrites),
@@ -58,7 +57,8 @@ internal static partial class Program
         Require(roles[nameof(AppState.Workspaces)] == WorkspaceStateFieldScope.MainCatalog &&
                 roles[nameof(AppState.Papers)] == WorkspaceStateFieldScope.LocalContent &&
                 roles[nameof(AppState.DeepCapsuleSide)] == WorkspaceStateFieldScope.LocalLayout &&
-                roles[nameof(AppState.DeepCapsuleQueueStartTopMargins)] == WorkspaceStateFieldScope.LocalLayout,
+                roles[nameof(AppState.DeepCapsuleQueueStartTopMargins)] == WorkspaceStateFieldScope.LocalLayout &&
+                roles[nameof(AppState.DefaultCapsuleLayoutApplied)] == WorkspaceStateFieldScope.LocalLayout,
             "Main catalog, paper content and window geometry must be separately owned.");
         Require(roles[nameof(AppState.TodoTopBarShortcuts)] == WorkspaceStateFieldScope.LegacyMigration &&
                 roles[nameof(AppState.NoteTopBarShortcuts)] == WorkspaceStateFieldScope.LegacyMigration,
@@ -69,8 +69,15 @@ internal static partial class Program
         Require(new WorkspaceConfiguration().AutoGradientBackup &&
                 !new WorkspaceConfiguration { AutoGradientBackup = false }.Normalized().AutoGradientBackup,
             "Automatic gradient backup must default on and preserve its global catalog preference.");
+        var optedIn = new AppState();
+        optedIn.DisabledPluginIds.Clear();
+        Require(!optedIn.DisabledPluginIds.Contains(CodexMcpPermission.PluginId),
+            "The default disabled entry must remain removable through the plugin-enablement model.");
         Require(new AppState().HiddenTopBarShortcuts.Contains(PaperTopBarShortcuts.RunScript),
             "Run Script must be hidden by default while remaining user-configurable.");
+
+        Require(new AppState().DisabledPluginIds.SequenceEqual([CodexMcpPermission.PluginId]),
+            "The optional Codex sample must not activate its global actions by default.");
 
         Require(WorkspaceFieldScopes.Inherits(nameof(AppState.DataMergeConflictPolicy)) &&
                 WorkspaceFieldScopes.Inherits(nameof(AppState.McpAllowFullWrites)) &&
@@ -87,10 +94,10 @@ internal static partial class Program
             PaperBackgroundBlendWithTheme = false,
             PaperBackgroundStretch = true,
             PaperBackgroundLayout = PaperBackgroundLayouts.BottomRight,
-            Papers = [new PaperData { Title = "Main only" }]
+            Papers = [new PaperData { Title = "Main only" }],
+            DisabledPluginIds = ["disabled-on-main"]
         };
         main.GlobalHotkeys["test"] = "Ctrl+Shift+K";
-        main.DisabledPluginIds.Add("disabled-on-main");
         main.DeepCapsuleQueueStartTopMargins["main|right"] = 30;
         var secondary = new AppState
         {
@@ -1133,7 +1140,9 @@ internal static partial class Program
         Require(controller.WorkspaceNumber == 1 && ReferenceEquals(controller.State, state) &&
                 selector.IsOpen && selector.IsKeyboardFocusWithin,
             $"named creation state mismatch: workspace={controller.WorkspaceNumber}, " +
-            $"open={selector.IsOpen}, focus={selector.IsKeyboardFocusWithin}");
+            $"open={selector.IsOpen}, focus={selector.IsKeyboardFocusWithin}, " +
+            $"keyboardElement={System.Windows.Input.Keyboard.FocusedElement?.GetType().FullName ?? "null"}, " +
+            $"activeWindows={string.Join("; ", Application.Current.Windows.OfType<Window>().Select(window => $"{window.GetType().Name}:{window.IsActive}:{window.IsKeyboardFocusWithin}:visible={window.Visibility}"))}");
         RequireComplete(selector);
         selector.IsOpen = false;
         await Dispatcher.Yield(DispatcherPriority.Background);

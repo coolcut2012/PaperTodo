@@ -521,6 +521,10 @@ internal sealed class PaperBodyPluginEventHub : IDisposable
         {
             fields |= TodoChangedFields.LinkedPath;
         }
+        if (before.Quadrant != after.Quadrant)
+            fields |= TodoChangedFields.Quadrant;
+        if (before.PlannedDate != after.PlannedDate || before.PlannedByWeek != after.PlannedByWeek)
+            fields |= TodoChangedFields.Plan;
         return fields;
     }
 

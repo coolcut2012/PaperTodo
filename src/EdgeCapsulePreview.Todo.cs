@@ -26,7 +26,7 @@ internal sealed class TodoEdgeCapsulePreviewProvider : IEdgeCapsulePreviewProvid
 
     public EdgeCapsulePreviewDescriptor Describe(EdgeCapsulePreviewContext context)
     {
-        var snapshot = CaptureSnapshot(context.Paper);
+        var snapshot = CaptureSnapshot(context.Paper, context.AutoMoveCompletedTodosToBottom);
         var items = snapshot.Items;
         var body = string.Join(
             Environment.NewLine,
@@ -68,49 +68,25 @@ internal sealed class TodoEdgeCapsulePreviewProvider : IEdgeCapsulePreviewProvid
             size => new TodoEdgeCapsulePreviewView(context, size, snapshot));
     }
 
-    internal static TodoEdgeCapsulePreviewSnapshot CaptureSnapshot(PaperData paper)
+    internal static TodoEdgeCapsulePreviewSnapshot CaptureSnapshot(
+        PaperData paper,
+        bool autoMoveCompletedTodosToBottom = false)
     {
         var selected = new List<PaperItem>(MaximumRenderedItems);
         var total = 0;
         var done = 0;
-        foreach (var item in paper.Items)
+        foreach (var item in TodoRules.OrderForDisplay(
+                     paper.Items,
+                     paper.AutoSortTodosByWeight,
+                     autoMoveCompletedTodosToBottom))
         {
-            if (!TodoRules.HasMeaningfulContent(item))
-            {
-                continue;
-            }
+            if (!TodoRules.HasMeaningfulContent(item)) continue;
 
             total++;
-            if (item.Done)
-            {
-                done++;
-            }
-
-            // Keep only the stable first 12 items by Order. With a fixed-size insertion list this
-            // is one model pass, O(n * 12), and never sorts/materializes the complete todo model.
-            var insertionIndex = selected.Count;
-            for (var index = 0; index < selected.Count; index++)
-            {
-                if (item.Order < selected[index].Order)
-                {
-                    insertionIndex = index;
-                    break;
-                }
-            }
-            if (insertionIndex == selected.Count)
-            {
-                if (selected.Count < MaximumRenderedItems)
-                {
-                    selected.Add(item);
-                }
-                continue;
-            }
-
-            selected.Insert(insertionIndex, item);
-            if (selected.Count > MaximumRenderedItems)
-            {
-                selected.RemoveAt(MaximumRenderedItems);
-            }
+            if (item.Done) done++;
+            // The preview and expanded paper consume the same display projection. Never persist
+            // this order back to PaperData or derive a second comparator for the shorter card.
+            if (selected.Count < MaximumRenderedItems) selected.Add(item);
         }
 
         return new TodoEdgeCapsulePreviewSnapshot(selected, total, done);

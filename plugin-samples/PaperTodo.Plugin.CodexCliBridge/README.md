@@ -18,7 +18,9 @@
 
 ## 为什么需要一张插件纸片
 
-Protocol 2.1 的 Global Top Bar / TodoActions 属于 provider Runtime；当前 Runtime 只有 provider 至少存在一张真实插件 Paper 时才存活。因此 manifest 默认用 `startupPaper` 创建一张**隐藏的** `Codex CLI` 纸片。隐藏不影响它作为 Runtime owner；删除最后一张该插件纸片后，全局按钮才会随 Runtime 一起撤下。
+Protocol 2.1 的 Global Top Bar / TodoActions 属于 provider Runtime；当前 Runtime 只有 provider 至少存在一张真实插件 Paper 时才存活。因此启用插件后，manifest 会用 `startupPaper` 创建一张**隐藏的** `Codex CLI` 纸片。隐藏不影响它作为 Runtime owner；删除最后一张该插件纸片后，全局按钮才会随 Runtime 一起撤下。
+
+PaperTodo 中不主动使用 Codex 是这个示例插件的默认情形，插件默认停用，不创建启动纸片，也不显示顶栏或待办 Codex 操作。需要使用时先在宿主“设置 → 插件”启用 Codex CLI Bridge，再开启下方的“启动后自动启用”并重启宿主，或在现有笔记纸的“正文类型”中选择该插件；原有插件纸片与配置不会因启用或停用被删除。
 
 这张纸同时承载“默认传入提示词”的编辑入口；不建立第二套全局 AI 管理页。
 
@@ -46,7 +48,7 @@ Skill 安装在 `skills/papertodo-plugin-creator/SKILL.md`，包含 Web / Native
 
 基础设置：
 
-- **启动后自动启用**：默认开启，创建/恢复默认隐藏的 Codex CLI 插件纸片，让 Runtime 与全局 Codex 操作保持可用。
+- **启动后自动启用**：默认关闭；在宿主中启用插件后若开启此项，启动时会创建/恢复默认隐藏的 Codex CLI 插件纸片，让 Runtime 与全局 Codex 操作保持可用。
 - **后台执行**：默认关闭。关闭时待办行内按钮和纸片顶栏按钮都以前台 PowerShell 窗口运行；开启后两种入口都隐藏窗口静默执行。
 - **模型**：默认 `gpt-6-astra`，通过 `-m` 传给 Codex；留空则不覆盖 Codex 自己的模型配置。
 - **推理**：默认 `xhigh`（极高），通过 `-c model_reasoning_effort=xhigh` 传给 Codex；留空则不覆盖 Codex 自己的推理配置。

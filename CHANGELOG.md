@@ -24,9 +24,16 @@ This log is written for general and power users alike. It focuses on user-facing
 
 - **Todo and note tabs within one paper.** Use **＋** beside the paper title to create and activate a tab with its own title and todo or Markdown content; click a tab to switch, or click the active tab to rename it (`Enter`/focus loss saves, `Esc` cancels). Existing single-page papers become the first tab automatically. All tabs share the paper's window, layout, visibility and Paper ID; search and bulk export cover built-in tabs, while existing plugin/MCP operations still address the active tab by Paper ID. A name such as “Password” is only a title and provides no encryption, masking or unlocking.
 
+#### Todo Quadrants & Planning
+
+- **Four quadrants and weighted ordering.** Right-click a todo to choose its important/urgent quadrant and show a compact marker. Each paper independently switches between Manual order and Sort by quadrant weight under Todo order. Equal weights put planned dates first, then retain the original manual order. Returning to manual mode restores the previous arrangement.
+- **Insert a planned date or weekday from the context menu.** Choose today, tomorrow, a concrete weekday this or next week, the whole next week, or another date from the calendar. A week stores its actual date range rather than moving as time passes. Dates appear in separate item markers without changing todo text or creating a reminder; existing timed reminders work independently.
+
 #### Settings & Appearance
 
-- **Defaults for new users.** The top bar shows New Note and New Todo by default, and notes use Full Markdown rendering. Todo reminders are on by default. Inline bell buttons are hidden by default, and you can set reminders from a todo's context menu. New installations use the standard Acrylic skin with medium material transparency for a frosted-glass look; saved skin choices and legacy Mica settings are kept. Upgrades from 3.x switch the old Enhanced mode to Full.
+- **Clean default layout and defaults.** The clean default layout shows only the first todo paper as an edge capsule; other papers remain in the tray without appearing on the desktop. Legacy multi-capsule layouts migrate once without deleting paper content, later manual presentations are preserved, and a single capsule has no redundant queue-collapse button. The top bar shows New Note and New Todo by default, and notes use Full Markdown rendering. Todo reminders are on by default. Inline bell buttons are hidden by default, and you can set reminders from a todo's context menu. New installations use the standard Acrylic skin with medium material transparency for a frosted-glass look; saved skin choices and legacy Mica settings are kept. Upgrades from 3.x switch the old Enhanced mode to Full.
+- **Aurora glass tech theme.** Apply Dark, Tech cyan and native frosted glass together from a card in Style &amp; Text or with `PaperTodo.exe --apply-tech-theme`. A translucent desktop backdrop and fine corner highlights keep text crisp. Five material transparency levels remain adjustable; restart when prompted the first time you enable a native backdrop.
+- **Updated application icon.** A flat white paper tile and green check stay recognizable at small taskbar and tray sizes.
 
 - **Note line spacing and to-do item spacing.** Both controls are shown only in Advanced mode, with independent Small, Medium and Large levels. Use Tab to reach each selector and the arrow keys to switch levels. Changes apply immediately. Medium preserves the previous layout.
 - **Settings visibility and shortcuts.** Normal mode now hides Data Handling and the local MCP interface; these settings remain available in Advanced mode. Outside Advanced mode, the Run Script option is also hidden from shortcut settings without disabling an already-configured shortcut. New installations hide Run Script by default, and users can show it manually.
@@ -48,6 +55,8 @@ This log is written for general and power users alike. It focuses on user-facing
 - During a data merge, settings changes that write the same data file wait for the caller to retry after the merge finishes.
 
 #### Plugins & Body Types
+
+- **Todo planning API (Plugin API 2.6).** Native, Web, and MCP clients can read or modify a todo's quadrant and day/week plan under the existing permissions. Plans do not create reminders. Plugins targeting 2.1–2.5 remain compatible.
 
 - **Paper bottom bar (Plugin API 2.5).** Enable a plugin in Settings → Plugins; it can add items to every matching note or to-do, alongside other plugins. Compact status and action items share the bottom edge with the note zoom indicator.
 
@@ -125,6 +134,7 @@ This log is written for general and power users alike. It focuses on user-facing
   - Missing or incorrectly typed arguments now identify the field at fault. Use `order` in `update_todo` to reorder todos. Reading a note includes unsaved edits.
   - A binary-stream import command lets local AI tools append images up to 4 MiB to a note.
 - **Codex CLI Bridge.**
+  - The sample plugin is disabled by default: it no longer creates a hidden paper or shows Codex actions on todo rows and paper top bars unless enabled in **Settings → Plugins**. Existing papers and settings are preserved. Turn on **Enable on startup** and restart to create its prompt paper.
   - The default model is GPT-6 Astra (`gpt-6-astra`) with `xhigh` reasoning. Leave the model field blank to keep the CLI’s own model setting. Sending a task opens a foreground PowerShell window by default.
   - The interface and default prompts follow the app language. Your edited prompts are preserved. The prompt editor paper starts hidden and opens from **More Settings → Edit Prompt**.
   - Three independent switches, all on by default, control the plugin-development skill, the PaperTodo operation skill and whether the bridge can enable MCP.

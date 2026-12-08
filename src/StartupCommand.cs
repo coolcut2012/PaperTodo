@@ -9,6 +9,7 @@ public enum StartupCommandKind
     NewTodo,
     NewNote,
     Exit,
+    ApplyTechTheme,
     EnableMcpForCodex,
     Studio,
     Canvas
@@ -68,6 +69,7 @@ public sealed class StartupCommand
             "new-todo" or "todo" => StartupCommandKind.NewTodo,
             "new-note" or "note" or "paper" => StartupCommandKind.NewNote,
             "exit" or "quit" => StartupCommandKind.Exit,
+            "apply-tech-theme" => StartupCommandKind.ApplyTechTheme,
             "enable-mcp-for-codex" => StartupCommandKind.EnableMcpForCodex,
             "studio" => StartupCommandKind.Studio,
             "canvas" => StartupCommandKind.Canvas,

@@ -52,7 +52,10 @@ public sealed partial class AppController
             item.ReminderAt)
         {
             LinkedPathIsDirectory = item.LinkedPathIsDirectory,
-            ReminderTriggered = item.ReminderTriggered
+            ReminderTriggered = item.ReminderTriggered,
+            Quadrant = (int)item.Quadrant,
+            PlannedDate = item.PlannedDate,
+            PlannedByWeek = item.PlannedDate.HasValue && item.PlannedByWeek
         };
 
     internal NoteSnapshot CaptureNoteSnapshot(PaperData paper)

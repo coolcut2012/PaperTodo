@@ -2490,8 +2490,6 @@ public sealed partial class PaperWindow : Window
                 TopBarOuterWidth(_closeButton) + TopBarCollisionGap +
                 (PaperTabs.CanAdd(_paper) && _addTabButton != null
                     ? TopBarOuterWidth(_addTabButton) : 0);
-            var remaining = Math.Max(0, availableWidth - fixedWidth - titleMinWidth);
-
             // Built-in user shortcuts are atomic. Saved order affects placement,
             // never which subset survives a narrow title bar.
             _topBarActionButtonsHost.Visibility = Visibility.Visible;
@@ -2503,6 +2501,10 @@ public sealed partial class PaperWindow : Window
                 .Where(ShouldShowPinnedHostButton)
                 .ToArray();
             var groupWidth = pinnedButtons.Sum(TopBarOuterWidth);
+            // Give the pinned group priority over the title. Otherwise a three-button group can
+            // disappear merely because the title has slightly more minimum width than its optional space.
+            var hideTitle = availableWidth < fixedWidth + groupWidth + titleMinWidth;
+            var remaining = Math.Max(0, availableWidth - fixedWidth - (hideTitle ? 0 : titleMinWidth));
             var groupFits = groupWidth <= remaining;
             if (groupFits)
             {
@@ -2526,7 +2528,6 @@ public sealed partial class PaperWindow : Window
                     TopBarOuterWidth(_pluginTopBarLabelsHost) <= remaining
                         ? Visibility.Visible : Visibility.Collapsed;
 
-            var hideTitle = availableWidth < fixedWidth + titleMinWidth;
             if (hideTitle && _isEditingTitle) CommitTitleEdit();
             _topBarTitleHost.Visibility = hideTitle ? Visibility.Collapsed : Visibility.Visible;
         }

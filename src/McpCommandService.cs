@@ -266,11 +266,15 @@ internal sealed partial class McpCommandService
         var hasLinkedPaper = parameters.TryGetProperty(
             "linked_paper_id",
             out var linkedPaperValue);
-        if (!hasText && !hasDone && !hasOrder && !hasLinkedPaper)
+        var hasQuadrant = parameters.TryGetProperty("quadrant", out var quadrantValue);
+        var hasPlannedDate = parameters.TryGetProperty("planned_date", out var plannedDateValue);
+        var hasPlannedByWeek = parameters.TryGetProperty("planned_by_week", out var plannedByWeekValue);
+        var updatePlan = hasPlannedDate || hasPlannedByWeek;
+        if (!hasText && !hasDone && !hasOrder && !hasLinkedPaper && !hasQuadrant && !updatePlan)
         {
             throw new McpApiException(
                 "invalid_params",
-                "Provide text, done, order and/or linked_paper_id.");
+                "Provide text, done, order, linked_paper_id, quadrant and/or planned_date.");
         }
 
         string? text = null;
@@ -320,6 +324,42 @@ internal sealed partial class McpCommandService
                 : RequiredStringValue(linkedPaperValue, "linked_paper_id", 64);
         }
 
+        int? quadrant = null;
+        if (hasQuadrant)
+        {
+            quadrant = RequiredIntegerValue(quadrantValue, "quadrant");
+            if (quadrant.Value != before.Quadrant)
+            {
+                RequireFullWrites();
+            }
+        }
+
+        DateOnly? plannedDate = null;
+        var plannedByWeek = false;
+        if (updatePlan)
+        {
+            if (!hasPlannedDate)
+            {
+                throw new McpApiException(
+                    "invalid_params",
+                    "planned_date is required when changing a plan; use null to clear it.");
+            }
+            plannedDate = plannedDateValue.ValueKind == JsonValueKind.Null
+                ? null
+                : ParsePlannedDate(RequiredStringValue(
+                    plannedDateValue,
+                    "planned_date",
+                    10));
+            var requestedByWeek = hasPlannedByWeek &&
+                RequiredBooleanValue(plannedByWeekValue, "planned_by_week");
+            plannedByWeek = plannedDate.HasValue && requestedByWeek;
+            if (plannedDate != before.PlannedDate ||
+                plannedByWeek != (before.PlannedDate.HasValue && before.PlannedByWeek))
+            {
+                RequireFullWrites();
+            }
+        }
+
         _commands.UpdateTodo(
             new UpdateTodoRequest
             {
@@ -329,7 +369,11 @@ internal sealed partial class McpCommandService
                 Done = done,
                 Order = order,
                 UpdateLinkedPaper = hasLinkedPaper,
-                LinkedPaperId = linkedPaperId
+                LinkedPaperId = linkedPaperId,
+                Quadrant = quadrant,
+                UpdatePlan = updatePlan,
+                PlannedDate = plannedDate,
+                PlannedByWeek = plannedByWeek
             },
             PaperOperationContext.Mcp());
 
@@ -513,7 +557,10 @@ internal sealed partial class McpCommandService
         order = item.Order,
         linked_paper_id = item.LinkedPaperId,
         linked_path = item.LinkedPath,
-        reminder_at = item.ReminderAt?.ToString("O", CultureInfo.InvariantCulture)
+        reminder_at = item.ReminderAt?.ToString("O", CultureInfo.InvariantCulture),
+        quadrant = item.Quadrant,
+        planned_date = item.PlannedDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+        planned_by_week = item.PlannedDate.HasValue && item.PlannedByWeek
     };
 
     private PaperData RequirePaper(string paperId) =>
@@ -592,12 +639,21 @@ internal sealed partial class McpCommandService
                     "reminder_at",
                     80));
             }
+            var quadrant = OptionalInteger(value, "quadrant") ?? 0;
+            var plannedDateText = OptionalString(value, "planned_date", 10);
+            var plannedDate = plannedDateText == null
+                ? (DateOnly?)null
+                : ParsePlannedDate(plannedDateText);
+            var plannedByWeek = OptionalBoolean(value, "planned_by_week") ?? false;
             result.Add(new TodoCreateItem
             {
                 Text = text,
                 Done = done,
                 LinkedPaperId = linkedPaperId,
-                ReminderAt = reminderAt
+                ReminderAt = reminderAt,
+                Quadrant = quadrant,
+                PlannedDate = plannedDate,
+                PlannedByWeek = plannedByWeek
             });
         }
         return result;
@@ -632,6 +688,22 @@ internal sealed partial class McpCommandService
                 "deletes_disabled",
                 "Direct MCP deletion is disabled in PaperTodo Settings.");
         }
+    }
+
+    private static DateOnly ParsePlannedDate(string value)
+    {
+        if (!DateOnly.TryParseExact(
+                value,
+                "yyyy-MM-dd",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var parsed))
+        {
+            throw new McpApiException(
+                "invalid_params",
+                "planned_date must be exactly yyyy-MM-dd.");
+        }
+        return parsed;
     }
 
     private static DateTimeOffset ParseReminderAt(string value)
@@ -734,6 +806,17 @@ internal sealed partial class McpCommandService
             throw new McpApiException("invalid_params", $"{name} must be a boolean.");
         }
         return value.GetBoolean();
+    }
+
+    private static int? OptionalInteger(JsonElement parent, string name)
+    {
+        if (parent.ValueKind != JsonValueKind.Object ||
+            !parent.TryGetProperty(name, out var value) ||
+            value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+        return RequiredIntegerValue(value, name);
     }
 
     private static int RequiredIntegerValue(JsonElement value, string name)

@@ -73,6 +73,7 @@ internal static partial class Program
             NativeQueueSettingsBehavior();
             TopBarShortcutBehavior();
             TodoMoveBehavior();
+            TodoPlanningBehavior.Run();
             AdapterBehavior();
             SharedUiSettingBehavior();
             SettingsEditorBehavior();
@@ -259,6 +260,50 @@ internal static partial class Program
         Throws<PaperSettingsException>(() => service.Set("todo.paper_links", Json(false)), "app_exiting");
         running = true;
         success = true;
+        var c = Controller();
+        c.State.Theme = "light";
+        c.State.ColorScheme = ColorSchemes.Warm;
+        c.State.PaperSkin = PaperSkins.Aero;
+        c.State.MicaBackdropType = MicaBackdropTypes.ClearAcrylic;
+        void TechTheme()
+        {
+            c.State.Theme = "dark";
+            c.State.ColorScheme = ColorSchemes.Tech;
+            c.State.PaperSkin = PaperSkins.AuroraGlass;
+            c.State.MicaBackdropType = MicaBackdropTypes.Acrylic;
+        }
+        var ids = new[] { "appearance.theme", "appearance.color_scheme", "appearance.paper_skin" };
+        var presets = 0;
+        var reentryRejected = false;
+        PaperSettingsService? composite = null;
+        composite = SettingsFor(c, () =>
+        {
+            presets++;
+            try
+            {
+                composite!.Set("general.tooltips", Json(false));
+                throw new InvalidOperationException("Reentrant composite setting write was accepted.");
+            }
+            catch (PaperSettingsException ex) { reentryRejected = ex.Code == "settings_busy"; }
+            return true;
+        }, publish => publish());
+        composite.Update(ids, TechTheme);
+        Check(presets == 1 && reentryRejected && c.State.Theme == "dark" && c.State.ColorScheme == ColorSchemes.Tech &&
+              c.State.PaperSkin == PaperSkins.AuroraGlass && c.State.MicaBackdropType == MicaBackdropTypes.Acrylic,
+            "A theme preset commits the existing appearance settings together and rejects reentrant writes.");
+        c.State.Theme = "light";
+        c.State.ColorScheme = ColorSchemes.Forest;
+        c.State.PaperSkin = PaperSkins.Mica;
+        c.State.MicaBackdropType = MicaBackdropTypes.Mica;
+        var failedPresetSave = true;
+        var failedPublications = 0;
+        var failedTheme = SettingsFor(c, () => !failedPresetSave, _ => failedPublications++);
+        Throws<PaperSettingsException>(() => failedTheme.Update(ids, TechTheme), "save_failed");
+        Check(failedPublications == 0 && c.State.Theme == "light" && c.State.ColorScheme == ColorSchemes.Forest &&
+              c.State.PaperSkin == PaperSkins.Mica && c.State.MicaBackdropType == MicaBackdropTypes.Mica,
+            "A failed preset restores every existing setting, including the legacy material value.");
+        failedPresetSave = false;
+        Check(failedTheme.Set("appearance.theme", Json("dark")).Changed, "A rolled-back preset releases the service.");
         // Reentry is tested with the actual in-flight service rather than an independent instance.
         PaperSettingsService? reentrant = null;
         reentrant = new PaperSettingsService([definition], () => true,
@@ -553,11 +598,30 @@ internal static partial class Program
         var updateTool = ModelContextProtocol.Server.McpServerTool.Create(
             typeof(McpTools).GetMethod(nameof(McpTools.UpdateTodo))!,
             toolTarget);
+        var updateProperties = updateTool.ProtocolTool.InputSchema.GetProperty("properties");
         Check(
-            updateTool.ProtocolTool.InputSchema
-                .GetProperty("properties")
-                .TryGetProperty("order", out _),
-            "MCP update_todo schema exposes order.");
+            updateProperties.TryGetProperty("order", out var updateOrder) &&
+            updateOrder.GetProperty("description").GetString()?
+                .Contains("underlying manual order", StringComparison.Ordinal) == true &&
+            updateProperties.TryGetProperty("quadrant", out _) &&
+            updateProperties.TryGetProperty("planned_date", out var updatePlannedDate) &&
+            updatePlannedDate.GetProperty("description").GetString()?
+                .Contains("yyyy-MM-dd", StringComparison.Ordinal) == true &&
+            updateProperties.TryGetProperty("planned_by_week", out _),
+            "MCP update_todo schema exposes manual order, quadrant and exact date/week plan fields.");
+
+        var addTool = ModelContextProtocol.Server.McpServerTool.Create(
+            typeof(McpTools).GetMethod(nameof(McpTools.AddTodos))!,
+            toolTarget);
+        var createTodoProperties = addTool.ProtocolTool.InputSchema
+            .GetProperty("properties").GetProperty("todos")
+            .GetProperty("items").GetProperty("properties");
+        Check(createTodoProperties.TryGetProperty("quadrant", out _) &&
+            createTodoProperties.TryGetProperty("planned_date", out var createPlannedDate) &&
+            createPlannedDate.GetProperty("description").GetString()?
+                .Contains("yyyy-MM-dd", StringComparison.Ordinal) == true &&
+            createTodoProperties.TryGetProperty("planned_by_week", out _),
+            "MCP create/append todo schema exposes the additive quadrant and planning fields.");
 
         var createNoteTool = ModelContextProtocol.Server.McpServerTool.Create(
             typeof(McpTools).GetMethod(nameof(McpTools.CreateNote))!,
@@ -617,9 +681,36 @@ internal static partial class Program
             Check(requests[^1].GetProperty("params").GetProperty("linked_paper_id").GetString() == "note", "Binding survives actual tool serialization.");
             await tools.UpdateTodo("paper", "todo", clear_linked_paper: true);
             Check(requests[^1].GetProperty("params").GetProperty("linked_paper_id").ValueKind == JsonValueKind.Null, "Unlink survives as explicit null on the real pipe.");
+            await tools.UpdateTodo("paper", "todo", quadrant: 2);
+            var quadrantParams = requests[^1].GetProperty("params");
+            Check(quadrantParams.GetProperty("quadrant").GetInt32() == 2 &&
+                !quadrantParams.TryGetProperty("planned_date", out _) &&
+                !quadrantParams.TryGetProperty("planned_by_week", out _),
+                "A quadrant-only MCP update omits the plan on the real pipe.");
+            await tools.UpdateTodo("paper", "todo", planned_date: "2026-12-14", planned_by_week: true);
+            var planParams = requests[^1].GetProperty("params");
+            Check(planParams.GetProperty("planned_date").GetString() == "2026-12-14" &&
+                planParams.GetProperty("planned_by_week").GetBoolean(),
+                "The MCP week plan survives actual tool serialization.");
+            await tools.AddTodos("paper", [new McpTodoInput
+            {
+                Text = "planned", Quadrant = 1, PlannedDate = "2026-12-14", PlannedByWeek = true
+            }]);
+            var createdTodoParams = requests[^1].GetProperty("params").GetProperty("todos")[0];
+            Check(createdTodoParams.GetProperty("quadrant").GetInt32() == 1 &&
+                createdTodoParams.GetProperty("planned_date").GetString() == "2026-12-14" &&
+                createdTodoParams.GetProperty("planned_by_week").GetBoolean(),
+                "Create/append metadata survives actual MCP tool serialization.");
+            await tools.UpdateTodo("paper", "todo", clear_plan: true);
+            var clearParams = requests[^1].GetProperty("params");
+            Check(clearParams.GetProperty("planned_date").ValueKind == JsonValueKind.Null &&
+                !clearParams.GetProperty("planned_by_week").GetBoolean(),
+                "Clear-plan emits explicit null rather than omitted plan fields.");
             var count = requests.Count;
             Throws<McpException>(() => tools.UpdateTodo("paper", "todo", linked_paper_id: "note", clear_linked_paper: true));
-            Check(requests.Count == count, "Conflicting link arguments cause no request or mutation.");
+            Throws<McpException>(() => tools.UpdateTodo("paper", "todo", planned_date: "2026-12-14", clear_plan: true));
+            Throws<McpException>(() => tools.UpdateTodo("paper", "todo", planned_by_week: true));
+            Check(requests.Count == count, "Conflicting or incomplete link/plan arguments cause no request or mutation.");
             Check(typeof(McpTools).GetMethod("InsertNoteImage") is null,
                   "Base64 image insertion must not be exposed as a model-callable MCP tool.");
             var imageBlocks = await tools.ReadNoteImage("paper", "001");

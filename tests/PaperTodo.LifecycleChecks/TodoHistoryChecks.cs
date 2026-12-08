@@ -255,6 +255,22 @@ internal static class TodoHistoryChecks
             ("linked paper", null, item => item.LinkPaper("link-target")),
             ("linked path", null, item => item.LinkPath(AppContext.BaseDirectory, true)),
             ("path kind", item => item.LinkPath(AppContext.BaseDirectory, true), item => item.LinkPath(AppContext.BaseDirectory, false)),
+            ("quadrant", null, item => item.Quadrant = TodoQuadrant.ImportantUrgent),
+            ("planned day", null, item => item.PlannedDate = new DateOnly(2020, 1, 2)),
+            ("planned week", item => item.PlannedDate = new DateOnly(2026, 12, 14), item =>
+            {
+                item.PlannedDate = new DateOnly(2026, 12, 14);
+                item.PlannedByWeek = true;
+            }),
+            ("clear plan", item =>
+            {
+                item.PlannedDate = new DateOnly(2026, 12, 14);
+                item.PlannedByWeek = true;
+            }, item =>
+            {
+                item.PlannedDate = null;
+                item.PlannedByWeek = false;
+            }),
             ("reminder time", null, item => item.ReminderAt = reminder),
             ("reminder offset", item => item.ReminderAt = reminder, item => item.ReminderAt = reminder.ToOffset(TimeSpan.FromHours(8))),
             ("reminder delivered", item => item.ReminderAt = reminder, item => item.ReminderTriggered = true)
@@ -436,7 +452,62 @@ internal static class TodoHistoryChecks
             "restored row retained its obsolete deletion animation");
         RequireNoAppendArea(window);
         RequireHistoryIsolation(window, paper);
-        Console.WriteLine("PASS Todo history: native Ctrl+Z/Y, row order and presentation, multiline folding and focus, unrelated editor undo/redo and selection, all row fields, external ordering, insertion/deletion and animation interruption");
+
+        // Weighted display is a pure projection over the same manual sequence used by insertion,
+        // paste, completion, deletion and history. Only real keyboard and control input mutates it.
+        await Reset(5);
+        paper.Items[0].Quadrant = TodoQuadrant.NotImportantUrgent;
+        paper.Items[1].Quadrant = TodoQuadrant.ImportantUrgent;
+        paper.Items[1].PlannedDate = DateOnly.FromDateTime(DateTime.Today.AddDays(1));
+        paper.Items[2].Quadrant = TodoQuadrant.ImportantUrgent;
+        paper.Items[2].PlannedDate = DateOnly.FromDateTime(DateTime.Today.AddDays(-1));
+        paper.Items[3].Quadrant = TodoQuadrant.ImportantNotUrgent;
+        paper.AutoSortTodosByWeight = true;
+        controller.SaveNow(sync: true);
+        var revision = (long)Field(controller, "_stateRevision");
+        var manualIds = paper.Items.Select(item => item.Id).ToArray();
+        var manualOrders = paper.Items.Select(item => item.Order).ToArray();
+        window.RefreshTodoRowsForExternalChange();
+        await Idle();
+        string[] weightedIds = ["row-2", "row-1", "row-3", "row-0", "row-4"];
+        Require(VisualItemIds(window).SequenceEqual(weightedIds), "weighted display did not use quadrant and date order");
+        Require(paper.Items.Select(item => item.Id).SequenceEqual(manualIds) &&
+                paper.Items.Select(item => item.Order).SequenceEqual(manualOrders),
+            "weighted rendering rewrote the manual list or its Order values");
+        Require((long)Field(controller, "_stateRevision") == revision && !(bool)Field(controller, "_hasPendingDirty") &&
+                History(window, "_undoStack").Count == 0 && History(window, "_redoStack").Count == 0,
+            "weighted rendering dirtied state, scheduled a save or created order history");
+        var preview = TodoEdgeCapsulePreviewProvider.CaptureSnapshot(paper, controller.State.AutoMoveCompletedTodosToBottom);
+        Require(preview.Items.Select(item => item.Id).SequenceEqual(weightedIds),
+            "edge preview diverged from the expanded weighted display");
+
+        await Focus(window, Editors(window)["row-2"]);
+        await SendKey(window, Key.Enter, expectPaperHistory: false, control: false);
+        var weightedInsertedId = paper.Items[3].Id;
+        LifecycleInput.Text("inserted");
+        await Idle();
+        Clipboard.SetText("first\nsecond");
+        await SendKey(window, Key.V, expectPaperHistory: false);
+        var pastedId = paper.Items[4].Id;
+        Require(paper.Items[3].Text == "insertedfirst" && paper.Items[4].Text == "second",
+            "multiline paste did not keep the existing manual insertion behavior in weighted mode");
+        await Focus(window, Editors(window)["row-0"]);
+        CheckBox(window, "row-0").IsChecked = true;
+        await Focus(window, Editors(window)[pastedId]);
+        await SendKey(window, Key.A, expectPaperHistory: false);
+        await SendKey(window, Key.Back, expectPaperHistory: false, control: false);
+        await SendKey(window, Key.Back, expectPaperHistory: false, control: false);
+        Require(!paper.Items.Any(item => item.Id == pastedId), "weighted-mode Backspace did not delete the pasted row");
+        paper.AutoSortTodosByWeight = false;
+        window.RefreshTodoRowsForExternalChange();
+        await Idle();
+        Require(paper.Items.Select(item => item.Id).SequenceEqual(["row-0", "row-1", "row-2", weightedInsertedId, "row-3", "row-4"]) &&
+                VisualItemIds(window).SequenceEqual(paper.Items.Select(item => item.Id)),
+            "manual mode did not recover insertion/paste/deletion order after weighted rendering");
+        Require(paper.Items.Single(item => item.Id == "row-0").Done &&
+                paper.Items.Single(item => item.Id == "row-0").Quadrant == TodoQuadrant.NotImportantUrgent,
+            "completion or ordering discarded retained planning metadata");
+        Console.WriteLine("PASS Todo history: native Ctrl+Z/Y, weighted visual/manual ordering and preview, row order and presentation, multiline folding and focus, unrelated editor undo/redo and selection, all row fields, external ordering, insertion/deletion and animation interruption");
 
         async Task Reset(int count, Action<PaperItem>? prepare = null)
         {
@@ -586,7 +657,9 @@ internal static class TodoHistoryChecks
     private static void RequireItem(PaperItem actual, PaperItem expected, string operation) => Require(
         actual.Id == expected.Id && actual.Text == expected.Text && actual.Done == expected.Done && actual.Order == expected.Order &&
         actual.LinkedPaperId == expected.LinkedPaperId && actual.LinkedPath == expected.LinkedPath &&
-        actual.LinkedPathIsDirectory == expected.LinkedPathIsDirectory && actual.ReminderAt == expected.ReminderAt &&
+        actual.LinkedPathIsDirectory == expected.LinkedPathIsDirectory && actual.Quadrant == expected.Quadrant &&
+        actual.PlannedDate == expected.PlannedDate && actual.PlannedByWeek == expected.PlannedByWeek &&
+        actual.ReminderAt == expected.ReminderAt &&
         actual.ReminderAt?.Offset == expected.ReminderAt?.Offset && actual.ReminderTriggered == expected.ReminderTriggered, operation);
 
     private static void RequireHistoryIsolation(PaperWindow window, PaperData paper) => Require(
@@ -611,6 +684,8 @@ internal static class TodoHistoryChecks
 
     private static CheckBox CheckBox(PaperWindow window, string id) => ((Grid)Rows(window)[id].Child).Children.OfType<CheckBox>().Single();
     private static Dictionary<string, TodoTextBox> Editors(PaperWindow window) => (Dictionary<string, TodoTextBox>)Field(window, "_todoEditors");
+    private static string[] VisualItemIds(PaperWindow window) => ((List<Border>)Field(window, "_todoRows"))
+        .Select(row => (string)row.Tag).ToArray();
     private static Dictionary<string, Border> Rows(PaperWindow window) => ((List<Border>)Field(window, "_todoRows")).ToDictionary(row => (string)row.Tag);
     private static List<List<PaperItem>> History(PaperWindow window, string name) => (List<List<PaperItem>>)Field(window, name);
     private static object Field(object target, string name) => target.GetType().GetField(name, Private)!.GetValue(target)!;

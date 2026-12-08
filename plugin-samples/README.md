@@ -10,10 +10,10 @@ This is the **current PaperTodo plugin development manual**. It documents the cu
 New plugins use:
 
 ```json
-"apiVersion": "2.5"
+"apiVersion": "2.6"
 ```
 
-The current host exposes Protocol `2.5` and remains backward-compatible with `2.1` through `2.4`. Protocol `2.0` and earlier are no longer load-compatible. New plugins should target `2.5`; existing plugins can keep running within their declared contract.
+The current host exposes Protocol `2.6` and remains backward-compatible with `2.1` through `2.5`. Protocol `2.0` and earlier are no longer load-compatible. New plugins should target `2.6`; existing plugins can keep running within their declared contract.
 
 ### Plugin API version history
 
@@ -23,7 +23,7 @@ The current host exposes Protocol `2.5` and remains backward-compatible with `2.
 MinimumSupportedApiVersion <= plugin.apiVersion <= CurrentApiVersion
 ```
 
-A newer host may load an older compatible plugin. An older host must reject a plugin that requires a newer API. PaperTodo currently supports **2.1 through 2.5**.
+A newer host may load an older compatible plugin. An older host must reject a plugin that requires a newer API. PaperTodo currently supports **2.1 through 2.6**.
 
 | API | Status | Main contract milestones |
 | --- | --- | --- |
@@ -33,7 +33,8 @@ A newer host may load an older compatible plugin. An older host must reject a pl
 | 2.2 | Supported | Adds cross-paper presentation, public application Settings API (`settings.read/update`), settings `type: "action"` command buttons, `startupPaper.presentation: "hidden"`, reminder trigger state/events, and Web Runtime host-event subscriptions. |
 | 2.3 | Supported | Adds `MenuOnly` / `menuOnly` to top-bar action descriptors, showing an action only in the plugin action menu without creating a title-bar button. |
 | 2.4 | Supported | Adds image append to built-in Markdown notes with `notes.append` and Runtime capsule customization across the workspace. |
-| 2.5 | Current | Adds per-paper bottom bar contributions to notes and to-dos. |
+| 2.5 | Supported | Adds per-paper bottom bar contributions to notes and to-dos. |
+| 2.6 | Current | Adds four-quadrant and absolute day/week planning metadata to Todo snapshots/mutations, change events, and MCP input/output. |
 
 **Versioning rule:** a backward-compatible new plugin-visible contract (manifest field/type, permission, event, public API surface, or new observable semantics) advances the minor version after the current minor is published. Host-only implementation changes and bug fixes do not. Breaking an existing plugin contract advances the major version. Multiple compatible additions developed before one minor is released may ship together in that minor.
 
@@ -253,7 +254,7 @@ The current manifest supports:
 | `description` | Plugin description |
 | `locales` | Optional language overrides for host-rendered manifest/settings text; see §3.4 |
 | `version` | Plugin version; must parse as `Version` |
-| `apiVersion` | Use `"2.5"` for new plugins. `"2.1"` through `"2.4"` remain compatible |
+| `apiVersion` | Use `"2.6"` for new plugins. `"2.1"` through `"2.5"` remain compatible |
 | `stateVersion` | Target version for host-managed JSON; used by both per-paper frontend state and provider Runtime state; at least 1 |
 | `maxPaperInstances` | Optional; maximum number of real Papers for the same provider. Defaults to `1`; `0` means unlimited. Hidden/collapsed Papers still count |
 | `entry` | Web main page or Native entry DLL; must stay inside the plugin directory |
@@ -689,6 +690,17 @@ const stop = papertodo.onHostEvent(['todo.reminderUpcoming'], async event => {
 ```
 
 Paper, Todo, Note and Note-image reads do not commit editors or force a save. Reading a built-in Markdown Note includes its current unsaved editor text; when no active editor is available, it reads the current model content. Custom plugin bodies retain the state/capability boundary described below. When an external write targets the same built-in Markdown paper, PaperTodo commits that paper's pending user text first so the write follows it; writes to other papers do not invoke unrelated third-party Body `Commit()`. Core `data.json` saves still synchronize built-in Markdown normally and do not use third-party Body `Commit()` as a global save hook. MCP creation/append accepts the new Todo's initial fields under additive writes; changing existing content still needs full writes.
+
+### Todo quadrants and day/week plans (API 2.6)
+
+Plugins using these fields declare `apiVersion: "2.6"`. Workspace reads and writes still share `PaperCommandService`; no reminder capability is required:
+
+- `TodoSnapshot.Quadrant` is an integer: 0 unclassified, 1 important/urgent, 2 important/not-urgent, 3 not-important/urgent, and 4 not-important/not-urgent. Changes use `TodoChangedFields.Quadrant`.
+- `PlannedDate` is a local calendar day (Native `DateOnly?`), or `null` for no plan. `PlannedByWeek=true` means a whole week and requires its Monday; the host derives the Sunday. Week granularity is meaningless without a date. `TodoChangedFields.Plan` covers both fields as one logical plan change.
+- `TodoCreateItem` accepts initial quadrant and plan metadata under the same creation permissions as other initial fields. `UpdateTodoRequest.Quadrant` is nullable: omitted preserves it, 0 clears it, and 1–4 select a quadrant.
+- `UpdateTodoRequest.UpdatePlan=false` preserves the current plan. With `true`, `PlannedDate` and `PlannedByWeek` replace it atomically; a null date clears it. Invalid dates/granularity are rejected even if the request would produce the current value. Existing-item updates still require `todos.update`.
+- MCP create/append/read/update expose `quadrant`, `planned_date`, and `planned_by_week`. `planned_date` accepts exact `yyyy-MM-dd` only. Omitted update parameters preserve the current plan; `clear_plan=true` clears it and is mutually exclusive with `planned_date` or `planned_by_week=true`.
+- Plans do not produce `ReminderAt` or enter the reminder scheduler. `order` is still the underlying manual position and may differ from the visible position when completed-item sinking or weighted display is enabled.
 
 ### 6.1 Body read/write boundary
 
@@ -1300,7 +1312,7 @@ When starting a new plugin, copy the smallest structure from the sample closest 
 
 ### Manifest / Runtime
 
-- targeting `apiVersion: "2.0"` or earlier for a new plugin; the current host supports `2.1`–`2.5`, and new plugins should target `2.5`;
+- targeting `apiVersion: "2.0"` or earlier for a new plugin; the current host supports `2.1`–`2.6`, and new plugins should target `2.6`;
 - plugin directory name does not match `id`;
 - `id` uses invalid characters or the reserved host IDs `data` / `data1`–`data5` / `builtin.markdown`;
 - Web declares `runtime`, but the default `runtime.html` is missing, or an explicit `runtime` path is missing/outside the Web `entry` static directory;
@@ -1367,7 +1379,7 @@ When starting a new plugin, copy the smallest structure from the sample closest 
 
 ## 14. Before Submitting a Plugin
 
-- new `plugin.json` targets the current `apiVersion: "2.5"`. Declare an older version when intentionally staying within that contract;
+- new `plugin.json` targets the current `apiVersion: "2.6"`. Declare an older version when intentionally staying within that contract;
 - all metadata lives only in `plugin.json`; the Native entry DLL provides behavior only;
 - when declaring `runtime`: Native implements `IPaperPluginRuntimeProvider`; Web provides `runtime.html` next to `entry` by default, or uses `runtime` to select another entry inside the same Web static directory;
 - when Runtime needs plugin settings, use its own `context.Settings.Json` + `Settings.Subscribe(...)` / `papertodo.settings.get()` + `settingsChanged`; do not borrow a hidden paper session;

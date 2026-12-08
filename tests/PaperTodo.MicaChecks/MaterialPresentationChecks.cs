@@ -167,6 +167,32 @@ internal static class MaterialPresentationChecks
             var createNote = Field<Button>("_newNoteButton");
             var association = Field<Button>("_windowBindingButton");
             var more = Field<Button>("_moreActionsButton");
+            var topBar = Field<FrameworkElement>("_topBar");
+            var titleHost = Field<Border>("_topBarTitleHost");
+            var titleContent = titleHost.Child as FrameworkElement;
+            double Outer(FrameworkElement element) => (double)typeof(PaperWindow)
+                .GetMethod("TopBarOuterWidth", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [element])!;
+            string TopBarMetrics()
+            {
+                var group = string.Join(", ", PaperTopBarShortcuts.Pinned(state).Select(action =>
+                {
+                    var button = action switch
+                    {
+                        PaperTopBarShortcuts.Association => association,
+                        PaperTopBarShortcuts.ExternalEditor => Field<Button>("_openMarkdownButton"),
+                        PaperTopBarShortcuts.NewTodo => createTodo,
+                        PaperTopBarShortcuts.NewNote => createNote,
+                        PaperTopBarShortcuts.Workspace => Field<Button>("_workspaceButton"),
+                        PaperTopBarShortcuts.RunScript => Field<Button>("_runScriptButton"),
+                        _ => null
+                    };
+                    return $"{action}={button?.Visibility}:{(button == null ? 0 : Outer(button)):F1}";
+                }));
+                return $"available={topBar.ActualWidth:F1}, titleMin={titleHost.MinWidth:F1}, contentMin={titleContent?.MinWidth:F1}, " +
+                    $"titleMargins={titleHost.Margin},{titleHost.Padding}, " +
+                    $"fixed={Outer(Field<Button>("_paperIconButton")) + Outer(more) + Outer(Field<Button>("_closeButton")):F1}, " +
+                    $"addTab={Field<Button?>("_addTabButton")?.Width}, pinned=[{group}]";
+            }
             void LayoutAt(double width)
             {
                 window.Width = width;
@@ -190,20 +216,24 @@ internal static class MaterialPresentationChecks
                 "configured global pins outrank even the paper's own plugin buttons");
 
             LayoutAt(185);
-            Program.Assert(createTodo.Visibility != Visibility.Visible &&
-                createNote.Visibility != Visibility.Visible &&
+            Program.Assert(createTodo.Visibility == Visibility.Visible &&
+                createNote.Visibility == Visibility.Visible &&
+                titleHost.Visibility == Visibility.Collapsed &&
                 plugins.Children.Count == 0 && host.Visibility == Visibility.Visible,
-                "narrow title bar overflows all built-in buttons together");
+                "narrow title bar hides the optional title before giving up pinned actions; " +
+                $"createTodo={createTodo.Visibility}, createNote={createNote.Visibility}, host={host.Visibility}, " +
+                $"plugins={plugins.Children.Count}, pins={state.TopBarPinnedCount}, " + TopBarMetrics());
             OpenMenu();
             var narrowMenu = more.ContextMenu!;
             Program.Assert(Has(narrowMenu, Strings.Get("MenuQuick")) &&
-                Has(narrowMenu, Strings.Get("MenuNewTodoPaper")) &&
-                Has(narrowMenu, Strings.Get("MenuNewNotePaper")) &&
+                !Has(narrowMenu, Strings.Get("MenuNewTodoPaper")) &&
+                !Has(narrowMenu, Strings.Get("MenuNewNotePaper")) &&
                 Has(narrowMenu, Strings.Get("MenuAssociationTarget")) &&
                 Has(narrowMenu, Strings.Get("TraySettings")) &&
                 Has(narrowMenu, controller.PaperCapsuleTitle(paper)) &&
                 !Has(narrowMenu, Strings.Get("MenuCustomizeTopBar")),
-                "overflow restores Quick, paper title and Settings, without title-bar customization");
+                "overflow retains Quick, title and Settings, without duplicating visible creation actions; " +
+                $"menu=[{string.Join(" | ", narrowMenu.Items.OfType<MenuItem>().Select(item => item.Header is TextBlock text ? text.Text : item.Header))}]");
             var exportMenu = narrowMenu.Items.OfType<MenuItem>().Single(item =>
                 Equals(item.Header, Strings.Get("MenuExport")));
             exportMenu.IsSubmenuOpen = true;
@@ -251,10 +281,27 @@ internal static class MaterialPresentationChecks
                 createTodo.Visibility == Visibility.Visible &&
                 createNote.Visibility == Visibility.Visible &&
                 plugins.Children.Count == 0,
-                "three built-in pins display together ahead of plugins");
+                "three built-in pins display together ahead of plugins; " +
+                $"statePins={state.TopBarPinnedCount} [{string.Join(",", state.TopBarShortcutOrder)}], " +
+                $"actualWidth={window.ActualWidth}, " +
+                $"association={association.Visibility}, createTodo={createTodo.Visibility}, createNote={createNote.Visibility}, " +
+                $"pluginButtons={plugins.Children.Count}, pluginVisibility={plugins.Visibility}, " +
+                $"visibleButtons=[{string.Join("; ", host.Children.OfType<Button>().Select(button => button.ToolTip + "=" + button.Visibility))}], " +
+                TopBarMetrics());
 
             LayoutAt(185);
-            OpenMenu();
+            var moreCenter = more.PointToScreen(new Point(more.ActualWidth / 2, more.ActualHeight / 2));
+            var moreX = (int)Math.Round(moreCenter.X);
+            var moreY = (int)Math.Round(moreCenter.Y);
+            SetCursorPos(moreX, moreY);
+            Wait(30);
+            Program.Assert(WindowFromPoint(new CursorPoint { X = moreX, Y = moreY }) == new WindowInteropHelper(window).Handle,
+                "the overflow button receives the native opening click");
+            mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+            Wait(30);
+            mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
+            Until(() => more.ContextMenu?.IsOpen == true, "real click opens the overflow menu");
+            Wait(80);
             var dragMenu = more.ContextMenu!;
             var dragEntry = dragMenu.Items.OfType<MenuItem>().Single(item =>
                 Equals(item.Header, Strings.Get("MenuAssociationTarget")));
@@ -273,6 +320,8 @@ internal static class MaterialPresentationChecks
                 Wait(30);
                 SetCursorPos(sx + 65, sy + 15);
                 Wait(70);
+                Program.Assert(System.Windows.Input.Mouse.LeftButton == System.Windows.Input.MouseButtonState.Pressed,
+                    "native drag input holds the left button before movement");
                 var drag = typeof(PaperWindow).GetField("_topBarDrag", Program.Private)!
                     .GetValue(window);
                 Program.Assert(drag != null &&
@@ -451,12 +500,14 @@ internal static class MaterialPresentationChecks
             var hide = Descendants(sourceRow).OfType<CheckBox>().Single();
             var hideAt = hide.PointToScreen(new Point(hide.ActualWidth / 2, hide.ActualHeight / 2));
             SetCursorPos((int)hideAt.X, (int)hideAt.Y);
-            Wait(30);
+            Until(() => hide.IsMouseOver, "native pointer reaches the New Todo visibility checkbox");
             mouse_event(0x0002, 0, 0, 0, UIntPtr.Zero);
+            Wait(40);
             SetCursorPos((int)hideAt.X + 9, (int)hideAt.Y);
             Wait(40);
             mouse_event(0x0004, 0, 0, 0, UIntPtr.Zero);
-            Program.Pump();
+            Until(() => PaperTopBarShortcuts.IsHidden(state, PaperTopBarShortcuts.NewTodo),
+                "checkbox release toggles New Todo visibility");
             Program.Assert(PaperTopBarShortcuts.IsHidden(state, PaperTopBarShortcuts.NewTodo) &&
                 state.TopBarPinnedCount == 2 && state.TopBarShortcutOrder[0] == PaperTopBarShortcuts.NewTodo,
                 "moving a checkbox press past the drag threshold only toggles visibility");

@@ -99,6 +99,7 @@ internal sealed record EdgeCapsulePreviewContext(
     Func<Style> ReadTodoCheckStyle,
     Func<string> ReadPluginStatus,
     Action<string> OpenExternal,
+    bool AutoMoveCompletedTodosToBottom,
     EdgeCapsulePreviewInvalidationSource InvalidationSource)
 {
     public string Title => ReadTitle();

@@ -9,6 +9,21 @@ void Check(bool condition, string message)
     checks++;
 }
 
+var repositoryDirectory = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../"));
+var manifests = new[]
+{
+    Path.Combine(repositoryDirectory, "plugin-samples", "PaperTodo.Plugin.CodexCliBridge", "plugin.json"),
+    Path.Combine(repositoryDirectory, "plugins", "tools.codex-cli-bridge.native", "plugin.json")
+}.Select(path => File.ReadAllBytes(path)).ToArray();
+Check(manifests[0].AsSpan().SequenceEqual(manifests[1]),
+    "Source and distributable Codex manifests must describe the same startup behavior.");
+using var manifest = JsonDocument.Parse(manifests[0]);
+var autoStart = manifest.RootElement.GetProperty("settings").EnumerateArray().Single(
+    setting => setting.GetProperty("id").GetString() == "autoStart");
+Check(autoStart.GetProperty("default").GetBoolean() == false &&
+      manifest.RootElement.GetProperty("startupPaper").GetProperty("enabledSetting").GetString() == "autoStart",
+    "Codex startup participation must be opt-in even when the sample plugin is enabled.");
+
 var untouchedLanguages = new Dictionary<string, string>
 {
     ["zh-CN"] = CodexPromptState.BuiltInDefaultPromptZh,

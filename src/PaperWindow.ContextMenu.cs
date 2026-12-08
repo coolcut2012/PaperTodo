@@ -72,6 +72,8 @@ public sealed partial class PaperWindow
 
         menu.Items.Add(MenuSeparator());
         menu.Items.Add(MenuHeader(_controller.PaperCapsuleTitle(_paper)));
+        if (_paper.Type == PaperTypes.Todo)
+            menu.Items.Add(BuildTodoDisplayOrderMenuItem());
 
         if (_paper.Type == PaperTypes.Note &&
             (!IsCurrentBodyProviderMarkdown ||

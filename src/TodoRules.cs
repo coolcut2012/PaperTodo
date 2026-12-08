@@ -8,6 +8,8 @@ internal static class TodoRules
 {
     public static bool HasMeaningfulContent(PaperItem item) =>
         !string.IsNullOrWhiteSpace(item.Text) ||
+        item.Quadrant != TodoQuadrant.Unspecified ||
+        item.PlannedDate.HasValue ||
         item.Done ||
         item.ReminderAt.HasValue ||
         item.ReminderTriggered ||
@@ -15,6 +17,8 @@ internal static class TodoRules
         !string.IsNullOrWhiteSpace(item.LinkedPath);
 
     public static bool HasNonTextContent(PaperItem item) =>
+        item.Quadrant != TodoQuadrant.Unspecified ||
+        item.PlannedDate.HasValue ||
         item.Done ||
         item.ReminderAt.HasValue ||
         item.ReminderTriggered ||
@@ -35,9 +39,30 @@ internal static class TodoRules
         target.Text = source.Text;
         target.Done = source.Done;
         target.Order = source.Order;
+        target.Quadrant = source.Quadrant;
+        target.PlannedDate = source.PlannedDate;
+        target.PlannedByWeek = source.PlannedByWeek;
         target.ReminderAt = source.ReminderAt;
         target.ReminderTriggered = source.ReminderTriggered;
         target.RestoreQuickLaunch(source.LinkedPaperId, source.LinkedPath, source.LinkedPathIsDirectory);
+    }
+
+    public static IEnumerable<PaperItem> OrderForDisplay(
+        IEnumerable<PaperItem> items,
+        bool autoSortByWeight,
+        bool autoMoveCompletedToBottom)
+    {
+        if (!autoSortByWeight) return items.OrderBy(item => item.Order);
+
+        var ordered = autoMoveCompletedToBottom
+            ? items.OrderBy(item => item.Done)
+            : items.OrderBy(_ => 0);
+        return ordered
+            .ThenByDescending(item => TodoPlanningRules.Weight(item.Quadrant))
+            .ThenBy(item => !item.PlannedDate.HasValue)
+            .ThenBy(item => item.PlannedDate)
+            .ThenBy(item => item.Order)
+            .ThenBy(item => item.Id, StringComparer.Ordinal);
     }
 
     public static List<PaperItem> CloneAll(IEnumerable<PaperItem> items) =>

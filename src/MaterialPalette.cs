@@ -18,11 +18,15 @@ internal readonly record struct MaterialPalette(Color Surface, Color NativeOverl
             ColorSchemes.Forest => Color.FromRgb(121, 169, 142),
             ColorSchemes.Rose => Color.FromRgb(195, 136, 158),
             ColorSchemes.IceBlue => Color.FromRgb(86, 163, 214),
+            ColorSchemes.Tech => Color.FromRgb(81, 193, 202),
             _ => Color.FromRgb(139, 168, 192)
         };
-        var baseColor = dark ? Color.FromRgb(28, 30, 34) : Color.FromRgb(246, 247, 249);
+        var baseColor = skin == PaperSkins.AuroraGlass
+            ? dark ? Color.FromRgb(13, 24, 36) : Color.FromRgb(222, 240, 244)
+            : dark ? Color.FromRgb(28, 30, 34) : Color.FromRgb(246, 247, 249);
         var (chroma, alpha, wash, blur) = skin switch
         {
+            PaperSkins.AuroraGlass => (.40, dark ? 100 : 64, dark ? 34 : 24, 26d),
             PaperSkins.Mica => (.065, dark ? 226 : 222, dark ? 25 : 20, 38d),
             PaperSkins.Acrylic => (.12, dark ? 165 : 145, dark ? 30 : 26, 26d),
             PaperSkins.ClearAcrylic => (.18, dark ? 95 : 75, dark ? 31 : 28, 12d),
@@ -50,8 +54,14 @@ internal readonly record struct MaterialPalette(Color Surface, Color NativeOverl
         var overlay = Color.FromArgb((byte)(neutral ? 0 : wash), hue.R, hue.G, hue.B);
         // Preview color/alpha is stable across geometry and full/quiet modes. It does
         // not inherit the live scene's readiness or a size-dependent optical tint.
-        var previewColor = skin is PaperSkins.Paper or PaperSkins.Pixel ? paper : Mix(paper, surface, .22);
-        var previewAlpha = MaterialTransparencyLevels.ScaleCover((byte)(dark ? 248 : 244), transparency);
+        var previewColor = skin switch
+        {
+            PaperSkins.Paper or PaperSkins.Pixel => paper,
+            PaperSkins.AuroraGlass => surface,
+            _ => Mix(paper, surface, .22)
+        };
+        var previewAlpha = MaterialTransparencyLevels.ScaleCover(
+            (byte)(skin == PaperSkins.AuroraGlass ? dark ? 214 : 230 : dark ? 248 : 244), transparency);
         var preview = Color.FromArgb(previewAlpha, previewColor.R, previewColor.G, previewColor.B);
         return new(surface, overlay, preview, (byte)alpha, blur);
     }

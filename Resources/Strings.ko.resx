@@ -1445,6 +1445,30 @@ PaperTodo를 수동으로 다시 여세요. 문제가 반복되면 PC를 다시 
   <data name="ColorSchemeNeutral" xml:space="preserve">
     <value>중성</value>
   </data>
+  <data name="ColorSchemeTech" xml:space="preserve">
+    <value>테크 시안</value>
+  </data>
+  <data name="TechThemeCardTitle" xml:space="preserve">
+    <value>오로라 글래스 · 테크</value>
+  </data>
+  <data name="TechThemeCardDescription" xml:space="preserve">
+    <value>네이티브 반투명 유리 위에 차가운 시안색과 절제된 강조선을 더하고, 글자는 선명하게 유지합니다.</value>
+  </data>
+  <data name="ApplyTechTheme" xml:space="preserve">
+    <value>테크 테마 적용</value>
+  </data>
+  <data name="TechThemeApplied" xml:space="preserve">
+    <value>테크 테마 적용됨</value>
+  </data>
+  <data name="TipTechTheme" xml:space="preserve">
+    <value>어두운 모드, 테크 시안 색상표와 오로라 글래스를 함께 적용하며 재질 투명도는 유지합니다. Windows 11 22H2 이상이 필요하며 처음 전환할 때 다시 시작 안내를 표시합니다. 투명 효과가 꺼져 있거나 고대비를 사용하거나 API를 사용할 수 없으면 불투명 배경으로 표시됩니다. 캡슐과 메뉴는 불투명한 가벼운 배경을 유지합니다.</value>
+  </data>
+  <data name="SkinAuroraGlass" xml:space="preserve">
+    <value>오로라 글래스</value>
+  </data>
+  <data name="TipSkinAuroraGlass" xml:space="preserve">
+    <value>네이티브 아크릴에 시안색 투과와 얇은 모서리 강조선을 더합니다. 글자와 컨트롤을 흐리게 하지 않고 재질 투명도를 조절할 수 있습니다.</value>
+  </data>
   <data name="SettingsPaperSkin" xml:space="preserve">
     <value>스킨 (실험)</value>
   </data>
@@ -1847,4 +1871,24 @@ PaperTodo를 수동으로 다시 여세요. 문제가 반복되면 PC를 다시 
 <data name="TipPluginBodyTypes" xml:space="preserve">
     <value>노트는 기본적으로 내장 Markdown 편집기를 사용합니다. 사용자 지정 화면을 제공하는 플러그인을 설치한 뒤 노트를 마우스 오른쪽 버튼으로 클릭하고 ‘본문 유형’을 선택하면 해당 노트를 시계 등의 플러그인 패널로 전환할 수 있습니다. 기존 노트 내용은 보존되며 언제든 Markdown으로 돌아갈 수 있습니다.</value>
   </data>
+  <data name="MenuTodoQuadrant" xml:space="preserve"><value>사분면</value></data>
+  <data name="TodoQuadrantImportantUrgent" xml:space="preserve"><value>중요하고 긴급함</value></data>
+  <data name="TodoQuadrantImportantNotUrgent" xml:space="preserve"><value>중요하지만 긴급하지 않음</value></data>
+  <data name="TodoQuadrantNotImportantUrgent" xml:space="preserve"><value>긴급하지만 중요하지 않음</value></data>
+  <data name="TodoQuadrantNotImportantNotUrgent" xml:space="preserve"><value>중요하지도 긴급하지도 않음</value></data>
+  <data name="TodoQuadrantClear" xml:space="preserve"><value>분류 지우기</value></data>
+  <data name="MenuTodoInsertDate" xml:space="preserve"><value>날짜 삽입</value></data>
+  <data name="TodoPlanToday" xml:space="preserve"><value>오늘</value></data>
+  <data name="TodoPlanTomorrow" xml:space="preserve"><value>내일</value></data>
+  <data name="TodoPlanThisWeek" xml:space="preserve"><value>이번 주</value></data>
+  <data name="TodoPlanNextWeek" xml:space="preserve"><value>다음 주</value></data>
+  <data name="TodoPlanWholeWeek" xml:space="preserve"><value>다음 주 전체</value></data>
+  <data name="TodoPlanChooseDate" xml:space="preserve"><value>날짜 선택…</value></data>
+  <data name="TodoPlanClearDate" xml:space="preserve"><value>날짜 지우기</value></data>
+  <data name="TodoPlanCalendarTitle" xml:space="preserve"><value>계획 날짜 선택</value></data>
+  <data name="TodoPlanWeekShort" xml:space="preserve"><value>주</value></data>
+  <data name="TodoDisplayOrder" xml:space="preserve"><value>할 일 정렬</value></data>
+  <data name="TodoOrderManual" xml:space="preserve"><value>수동 순서</value></data>
+  <data name="TodoOrderByWeight" xml:space="preserve"><value>사분면 가중치순</value></data>
+  <data name="TodoWeightedDragExplanation" xml:space="preserve"><value>현재 사분면 가중치순으로 정렬되어 있습니다. 수동으로 끌려면 더 보기 → 할 일 정렬 → 수동 순서를 선택하세요.</value></data>
 </root>

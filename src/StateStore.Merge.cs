@@ -40,7 +40,7 @@ public sealed partial class StateStore
             ValidateExternalDocument(document);
             var imported = JsonSerializer.Deserialize<AppState>(observed, JsonOptions)
                 ?? throw new JsonException("data.json cannot be null.");
-            MigrateLegacyTopBarSettings(imported, observed);
+            MigrateLegacyState(imported, observed);
             var externalTitles = CaptureMergeTitles(imported);
             // Normalize a detached copy for semantic comparison and for all fields whose
             // normalization is non-destructive. Keep original titles for the actual merge:
@@ -56,7 +56,7 @@ public sealed partial class StateStore
             ValidateExternalDocument(originalDocument);
             var original = JsonSerializer.Deserialize<AppState>(baselineJson, JsonOptions)
                 ?? throw new JsonException("Merge baseline cannot be null.");
-            MigrateLegacyTopBarSettings(original, baselineJson);
+            MigrateLegacyState(original, baselineJson);
             var baselineRawTitles = CaptureMergeTitles(original);
             var normalizedOriginal = CopyForReload(original);
             // Compare the baseline under the same effective workspace settings as

@@ -11,6 +11,9 @@ using PaperTodo;
 internal static class Program
 {
     private static int _passed;
+    private static readonly string[] Cases = ["material", "appearance", "menus", "forms", "shell", "resizing"];
+    private static string? _case;
+    private static string _activeCase = "material";
     internal const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
 
     [STAThread]
@@ -21,7 +24,36 @@ internal static class Program
 
         // Read the real resource definitions, but not the Application subclass/BAML root:
         // pumping an App would start a second production controller in this test process.
-        var noRaster = args.Contains("--no-raster", StringComparer.Ordinal);
+        var noRaster = false;
+        if (args is ["--list-cases"])
+        {
+            Console.WriteLine(string.Join(", ", Cases));
+            return 0;
+        }
+        try
+        {
+            for (var index = 0; index < args.Length; index++)
+            {
+                switch (args[index])
+                {
+                    case "--no-raster":
+                        noRaster = true;
+                        break;
+                    case "--case":
+                        if (_case != null || ++index >= args.Length || !Cases.Contains(args[index]))
+                            throw new ArgumentException($"Unknown Mica case. Use one of: {string.Join(", ", Cases)}");
+                        _case = args[index];
+                        break;
+                    default:
+                        throw new ArgumentException($"Unknown Mica argument: {args[index]}");
+                }
+            }
+        }
+        catch (ArgumentException error)
+        {
+            Console.Error.WriteLine(error.Message);
+            return 2;
+        }
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         using (var source = typeof(Program).Assembly.GetManifestResourceStream("PaperTodo.App.xaml")!)
         {
@@ -322,6 +354,7 @@ internal static class Program
                     }
                     finally { controller.State.HideSurfaceOutline = savedOutline; }
                 });
+                _activeCase = "appearance";
                 Check("Aero translation invariants", () => MaterialDragChecks.Run(controller));
                 controller.State.PaperSkin = null; // Exercise the pre-skin Mica settings format.
                 controller.State.EnableAnimations = false;
@@ -339,6 +372,34 @@ internal static class Program
                         Assert(paper.A == 255 && text.A == 255, "opaque plugin/menu colors");
                         Assert(Contrast(paper, text) >= 4.5, "readable text contrast");
                     }
+                });
+                Check("Aurora glass uses translucent cyan material with opaque readable text", () =>
+                {
+                    Program.Assert(PaperSkins.NativeBackdrop(PaperSkins.AuroraGlass) == MicaBackdropTypes.Acrylic &&
+                        PaperSkins.UsesNativeBackdrop(PaperSkins.AuroraGlass), "Aurora uses the established Acrylic recipe");
+                    foreach (var mode in new[] { "light", "dark" })
+                    {
+                        controller.State.ColorScheme = ColorSchemes.Tech;
+                        controller.State.Theme = mode;
+                        controller.State.PaperSkin = PaperSkins.AuroraGlass;
+                        controller.State.EnableAnimations = true;
+                        Theme.Invalidate();
+                        var palette = Theme.MaterialColors;
+                        var shell = ((SolidColorBrush)NativeMicaBackdrop.GetActiveSurfaceBrush(
+                            PaperSkins.AuroraGlass, mode == "dark")).Color;
+                        Program.Assert(palette.TransmissionAlpha is > 0 and < 255 && palette.Surface.B > palette.Surface.R &&
+                            shell.A is > 0 and < 255 && shell.R == palette.Surface.R &&
+                            shell.G == palette.Surface.G && shell.B == palette.Surface.B &&
+                            shell.G > shell.R && shell.B > shell.R, "Native surface has a cool translucent wash");
+                        var platformBrush = ((SolidColorBrush)Theme.TextBrush).Color;
+                        Program.Assert(platformBrush.A == 255 && Contrast(((SolidColorBrush)Theme.PaperBrush).Color, platformBrush) >= 4.5,
+                            "The semantic text remains fully opaque and readable");
+                        var surface = new SkinBorder { Width = 240, Height = 150, Skin = Theme.Skin };
+                        surface.RefreshSkin();
+                        Program.Assert(!surface.HasMaterialRelief && !surface.HasAeroReflectionSubscription,
+                            "Aurora draws only static clipped accents without desktop sampling or Aero animation state");
+                    }
+                    controller.State.EnableAnimations = false;
                 });
                 Check("real Todo and Note keep one editor and use edge-to-edge expanded chrome", () =>
                 {
@@ -373,7 +434,9 @@ internal static class Program
                 {
                     Check("skin switching, visible auxiliary content and resizing", () => SkinChecks.Run(controller));
                 }
+                _activeCase = "menus";
                 Check("immediate menus, native settings and real right-click interactions", () => MaterialPresentationChecks.Run(controller));
+                _activeCase = "forms";
                 Check("paper form rendering and native fallback publication", () => FormTransitionRenderingChecks.Run(controller));
                 if (NativeMicaBackdrop.IsSupported && DwmMicaApi.Instance.EffectsEnabled &&
                     !SystemParameters.HighContrast)
@@ -385,6 +448,7 @@ internal static class Program
                 // The native behavior checks above and WPF raster tests remain; see D-057.
                 if (noRaster)
                     Console.WriteLine("SKIP optional WPF offscreen raster assertions (--no-raster).");
+                _activeCase = "shell";
                 Check("non-Mica startup keeps the original layered paper", () =>
                 {
                     typeof(AppController).GetProperty("UsesNativeMicaWindows", Private)!.SetValue(controller, false);
@@ -393,9 +457,14 @@ internal static class Program
                     try { Assert(window.AllowsTransparency && !window.IsNativeMicaEffective, "unchanged legacy window"); }
                     finally { window.CloseForReal(); }
                 });
+                _activeCase = "resizing";
                 Check("layered skin and grip mode resizing", () => SkinChecks.CheckLayeredResize(controller));
             }
-            Console.WriteLine($"Native Mica behavior checks passed: {_passed}.");
+            if (_case != null && _passed == 0)
+                throw new InvalidOperationException($"No checks ran for Mica case '{_case}'.");
+            Console.WriteLine(_case is { } selectedCase
+                ? $"Native Mica [{selectedCase}] checks passed: {_passed}."
+                : $"Native Mica behavior checks passed: {_passed}.");
             return 0;
         }
         catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }
@@ -438,7 +507,13 @@ internal static class Program
     }
     internal static void Assert(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
     private static bool Transparent(Brush brush) => brush is SolidColorBrush solid && solid.Color.A == 0;
-    private static void Check(string name, Action action) { action(); _passed++; Console.WriteLine("PASS " + name); }
+    private static void Check(string name, Action action)
+    {
+        if (_case != null && _case != _activeCase) return;
+        action();
+        _passed++;
+        Console.WriteLine("PASS " + name);
+    }
     private static double Contrast(Color a, Color b)
     {
         static double Channel(byte v) { var c = v / 255.0; return c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4); }

@@ -1,6 +1,9 @@
+using System.Diagnostics;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Application = System.Windows.Application;
 
@@ -19,9 +22,105 @@ public sealed partial class AppController
         if (!PaperSkins.IsValid(id) || PaperSkins.Resolve(State) == id) return;
         if (!SetSettingFromUi("appearance.paper_skin", id)) return;
 
-        var restartRequired = PaperSkins.UsesNativeBackdrop(id) &&
-            NativeMicaBackdrop.IsSupported &&
-            !UsesNativeMicaWindows;
+        OfferNativeMaterialRestartIfNeeded();
+    }
+
+    private bool ApplyTechTheme(bool requestRestart = false)
+    {
+        if (FollowsMainWorkspaceSettings || IsExiting || IsDataReloading)
+        {
+            RefreshSettingsForChange("appearance.theme");
+            return false;
+        }
+        var applied = State.Theme == "dark" && ColorSchemes.Normalize(State.ColorScheme) == ColorSchemes.Tech &&
+            PaperSkins.Resolve(State) == PaperSkins.AuroraGlass;
+        if (!applied)
+        {
+            try
+            {
+                PublicSettings.Update([
+                    "appearance.theme", "appearance.color_scheme", "appearance.paper_skin"
+                ], () =>
+                {
+                    State.Theme = "dark";
+                    State.ColorScheme = ColorSchemes.Tech;
+                    State.PaperSkin = PaperSkins.AuroraGlass;
+                    State.MicaBackdropType = MicaBackdropTypes.Acrylic;
+                });
+            }
+            catch (PaperSettingsException ex)
+            {
+                Trace.WriteLine($"[Settings] appearance.tech_theme: {ex}");
+                RunExternalPostCommitUi(() => { RefreshThemeSurfaces(); RefreshMicaSettings(); });
+                return false;
+            }
+
+            RunExternalPostCommitUi(() =>
+            {
+                RefreshThemeSurfaces();
+                RefreshMicaSettings();
+            });
+        }
+        if (requestRestart && PaperSkins.UsesNativeBackdrop(PaperSkins.Resolve(State)) &&
+            NativeMicaBackdrop.IsSupported && !UsesNativeMicaWindows && Application.Current is App app)
+        {
+            app.RequestRestartAfterExit();
+            Exit();
+        }
+        else OfferNativeMaterialRestartIfNeeded();
+        return true;
+    }
+
+    private UIElement CreateTechThemeCard()
+    {
+        var applied = State.Theme == "dark" && ColorSchemes.Normalize(State.ColorScheme) == ColorSchemes.Tech &&
+            PaperSkins.Resolve(State) == PaperSkins.AuroraGlass;
+        var action = new Button
+        {
+            Content = Strings.Get(applied ? "TechThemeApplied" : "ApplyTechTheme"),
+            IsEnabled = !applied && !FollowsMainWorkspaceSettings,
+            MinHeight = AppTypography.FitChrome(30),
+            Padding = new Thickness(10, 3, 10, 3),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Center,
+            Cursor = Cursors.Hand
+        };
+        action.Style = PaperNoticeDialog.CreateButton("", primary: false, compact: true).Style;
+        AutomationProperties.SetName(action, Strings.Get("ApplyTechTheme"));
+        action.Click += (_, _) => ApplyTechTheme();
+        var descriptions = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        descriptions.Children.Add(new TextBlock
+        {
+            Text = Strings.Get("TechThemeCardTitle"), Foreground = TrayTextBrush,
+            FontSize = AppTypography.Scale(13), FontWeight = FontWeights.SemiBold
+        });
+        descriptions.Children.Add(new TextBlock
+        {
+            Text = Strings.Get("TechThemeCardDescription"), Foreground = TrayWeakTextBrush,
+            FontSize = AppTypography.Scale(11), TextWrapping = TextWrapping.Wrap,
+            MaxWidth = 190, Margin = new Thickness(0, 4, 0, 0), LineHeight = AppTypography.Scale(17)
+        });
+        var content = new Grid();
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        content.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        content.Children.Add(descriptions);
+        Grid.SetColumn(action, 1);
+        content.Children.Add(action);
+        var card = (FrameworkElement)WrapWithHint(new Border
+        {
+            Background = Theme.Tint((byte)(Theme.IsDark ? 24 : 16)),
+            BorderBrush = Theme.Tint((byte)(Theme.IsDark ? 72 : 42)), BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(10), Padding = new Thickness(10),
+            Margin = new Thickness(-10, 2, -10, 8), Child = content
+        }, "TipTechTheme");
+        card.Margin = new Thickness(0, 0, 0, 2);
+        return card;
+    }
+
+    private void OfferNativeMaterialRestartIfNeeded()
+    {
+        var restartRequired = PaperSkins.UsesNativeBackdrop(Theme.Skin) &&
+            NativeMicaBackdrop.IsSupported && !UsesNativeMicaWindows;
         if (!restartRequired || _settingsWindow == null)
         {
             return;

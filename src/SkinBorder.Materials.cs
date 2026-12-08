@@ -8,6 +8,8 @@ internal sealed partial class SkinBorder
 {
     private Brush _header = Brushes.Transparent;
     private Brush _aeroReadabilityVeil = Brushes.Transparent;
+    private Brush _auroraAccent = Brushes.Transparent;
+    private Brush _auroraAccentFaint = Brushes.Transparent;
     private readonly MatrixTransform _reflectionShift = new();
     private readonly LinearGradientBrush _aeroReflection = new()
     {
@@ -18,6 +20,8 @@ internal sealed partial class SkinBorder
     private DrawingGroup? _relief;
     internal bool HasMaterialRelief => _relief != null;
     private (Size Size, CornerRadius Radius, Thickness Border, double DpiX, double DpiY, string Skin, bool Dark)? _reliefKey;
+    private DrawingGroup? _auroraDetails;
+    private (Size Size, double DpiX, double DpiY, Brush Accent)? _auroraDetailsKey;
 
     private void EnsureBrushes(Color background)
     {
@@ -37,6 +41,8 @@ internal sealed partial class SkinBorder
                 preview = Color.FromArgb(255, preview.R, preview.G, preview.B);
             _fill = Frozen(new SolidColorBrush(preview));
             _shine = _header = Brushes.Transparent;
+            _auroraAccent = _auroraAccentFaint = Brushes.Transparent;
+            _auroraDetailsKey = null;
             return;
         }
         var opaque = IsFormTransition || !PaperSkins.UsesNativeBackdrop(Skin) || background.A == 255;
@@ -93,6 +99,24 @@ internal sealed partial class SkinBorder
                     ? Color.FromArgb(readabilityAlpha, 0, 0, 0)
                     : Color.FromArgb(readabilityAlpha, 255, 255, 255)));
                 break;
+            case PaperSkins.AuroraGlass:
+                var accent = ((SolidColorBrush)Theme.ActiveBrush).Color;
+                _fill = opaque
+                    ? Gradient(0, WithAlpha(Mix(paper, Colors.White, _dark ? .025 : .14), 255),
+                        1, WithAlpha(Mix(paper, accent, .08), 255))
+                    : Gradient(0, WithAlpha(Mix(paper, Colors.White, _dark ? .055 : .18), alpha),
+                        1, WithAlpha(Mix(paper, accent, .18), alpha));
+                _shine = Frozen(new LinearGradientBrush(new GradientStopCollection
+                {
+                    new(White(0), 0), new(White(_dark ? 8 : 26), .28),
+                    new(White(_dark ? 17 : 42), .40), new(White(0), .66)
+                }, new Point(0, 0), new Point(1, 1)));
+                var auroraAccent = Color.FromArgb((byte)(_dark ? 116 : 142), accent.R, accent.G, accent.B);
+                _auroraAccent = Frozen(new SolidColorBrush(auroraAccent));
+                _auroraAccentFaint = Frozen(new SolidColorBrush(WithAlpha(auroraAccent,
+                    (byte)Math.Round(auroraAccent.A * .42))));
+                _auroraDetailsKey = null;
+                break;
             case PaperSkins.Pixel:
                 // Pixel identity comes from geometry/icons. Keep only a light retro bias so
                 // Ink/Forest/Rose/Neutral still read as their selected color family.
@@ -141,6 +165,38 @@ internal sealed partial class SkinBorder
                 _reliefKey = key;
             }
             dc.DrawDrawing(_relief);
+        }
+        if (Skin == PaperSkins.AuroraGlass)
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var key = (RenderSize, dpi.DpiScaleX, dpi.DpiScaleY, _auroraAccent);
+            if (_auroraDetailsKey != key)
+            {
+                double X(double value) => Math.Round(value * dpi.DpiScaleX) / dpi.DpiScaleX;
+                double Y(double value) => Math.Round(value * dpi.DpiScaleY) / dpi.DpiScaleY;
+                var inset = Math.Max(2, BorderThickness.Left + 1);
+                var shortEdge = Math.Clamp(RenderSize.Width * .16, 22, 48);
+                var longEdge = Math.Clamp(RenderSize.Height * .10, 26, 56);
+                var detail = new DrawingGroup();
+                if (RenderSize.Width >= 80 && RenderSize.Height >= 70)
+                {
+                    var corner = Frozen(new Pen(_auroraAccent, 1 / dpi.DpiScaleX));
+                    var faint = Frozen(new Pen(_auroraAccentFaint, 1 / dpi.DpiScaleX));
+                    using var context = detail.Open();
+                    context.DrawLine(corner, new Point(X(inset), Y(RenderSize.Height - longEdge)),
+                        new Point(X(inset), Y(RenderSize.Height - longEdge + 10)));
+                    context.DrawLine(corner, new Point(X(inset), Y(RenderSize.Height - inset)),
+                        new Point(X(inset + shortEdge), Y(RenderSize.Height - inset)));
+                    context.DrawLine(faint, new Point(X(RenderSize.Width - inset - shortEdge), Y(inset)),
+                        new Point(X(RenderSize.Width - inset), Y(inset)));
+                    context.DrawLine(faint, new Point(X(RenderSize.Width - inset), Y(inset)),
+                        new Point(X(RenderSize.Width - inset), Y(inset + 10)));
+                }
+                _auroraDetails = Frozen(detail);
+                _auroraDetailsKey = key;
+                _surfaceVersion++;
+            }
+            dc.DrawDrawing(_auroraDetails);
         }
         if (Skin == PaperSkins.Pixel && !IsCapsule && HeaderHeight > 0)
         {

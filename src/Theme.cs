@@ -17,10 +17,11 @@ public static class ColorSchemes
     // Keep the stored ID so older Mica settings retain their original neutral palette.
     public const string Neutral = "mica";
     public const string Mica = Neutral;
+    public const string Tech = "tech";
 
-    public static readonly string[] All = { Warm, Ink, Forest, Rose, IceBlue, Mica };
+    public static readonly string[] All = { Warm, Ink, Forest, Rose, IceBlue, Tech, Mica };
 
-    public static bool IsValid(string? id) => id is Warm or Ink or Forest or Rose or IceBlue or Mica;
+    public static bool IsValid(string? id) => id is Warm or Ink or Forest or Rose or IceBlue or Tech or Mica;
 
     public static string Normalize(string? id) => IsValid(id) ? id! : Warm;
 }
@@ -375,6 +376,27 @@ public static class Theme
                     CheckBox = Color.FromRgb(96, 106, 120),
                     Tint = Color.FromRgb(180, 200, 228),
                     Danger = Color.FromRgb(224, 116, 108),
+                }),
+
+            // 科技 — 深空青灰与冷青高亮；原生玻璃仅改变表面，不降低正文不透明度。
+            [ColorSchemes.Tech] = (
+                new Palette
+                {
+                    Paper = Color.FromRgb(226, 240, 244), PaperBorder = Color.FromRgb(84, 143, 156),
+                    Text = Color.FromRgb(24, 47, 61), WeakText = Color.FromRgb(77, 106, 120),
+                    Active = Color.FromRgb(20, 120, 139), Code = Color.FromRgb(204, 226, 233),
+                    QuoteBorder = Color.FromRgb(91, 164, 179), Link = Color.FromRgb(18, 101, 150),
+                    CheckBox = Color.FromRgb(74, 137, 151), Tint = Color.FromRgb(45, 140, 155),
+                    Danger = Color.FromRgb(177, 66, 88)
+                },
+                new Palette
+                {
+                    Paper = Color.FromRgb(15, 25, 36), PaperBorder = Color.FromRgb(67, 130, 145),
+                    Text = Color.FromRgb(219, 237, 243), WeakText = Color.FromRgb(147, 179, 191),
+                    Active = Color.FromRgb(92, 221, 230), Code = Color.FromRgb(24, 47, 61),
+                    QuoteBorder = Color.FromRgb(61, 121, 137), Link = Color.FromRgb(126, 208, 235),
+                    CheckBox = Color.FromRgb(83, 158, 169), Tint = Color.FromRgb(81, 195, 202),
+                    Danger = Color.FromRgb(243, 132, 151)
                 }),
 
             // 林 — 柔和草木绿，纸面带极淡绿调，链接用森绿。

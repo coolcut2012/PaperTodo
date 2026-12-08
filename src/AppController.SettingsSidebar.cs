@@ -101,6 +101,7 @@ public sealed partial class AppController
         if (id == "note.external_extension") return; // The live editor is synchronized by its effect.
         var region = id switch
         {
+            "appearance.theme" or "appearance.color_scheme" or "appearance.paper_skin" => "appearance.tech_theme",
             "general.data_merge_conflicts" => "workspace.data",
             "general.tooltips" => "visual.options",
             "appearance.background_blend" or "appearance.background_stretch" or

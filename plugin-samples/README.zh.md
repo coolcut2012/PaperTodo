@@ -10,10 +10,10 @@
 新插件使用：
 
 ```json
-"apiVersion": "2.5"
+"apiVersion": "2.6"
 ```
 
-当前宿主最新协议为 `2.5`，并继续兼容 `2.1`～`2.4`。实验性 `2.0` 及更早 manifest 不再兼容加载。新插件应以 `2.5` 为目标；已有插件只要不使用其声明版本之后新增的能力仍可继续运行。
+当前宿主最新协议为 `2.6`，并继续兼容 `2.1`～`2.5`。实验性 `2.0` 及更早 manifest 不再兼容加载。新插件应以 `2.6` 为目标；已有插件只要不使用其声明版本之后新增的能力仍可继续运行。
 
 ### 插件 API 版本历史
 
@@ -23,7 +23,7 @@
 MinimumSupportedApiVersion <= plugin.apiVersion <= CurrentApiVersion
 ```
 
-因此新宿主可以继续加载仍在兼容范围内的旧插件；旧宿主遇到依赖更高 API 的新插件则必须拒绝加载。当前 PaperTodo 支持 **2.1～2.5**。
+因此新宿主可以继续加载仍在兼容范围内的旧插件；旧宿主遇到依赖更高 API 的新插件则必须拒绝加载。当前 PaperTodo 支持 **2.1～2.6**。
 
 | API | 状态 | 主要合同里程碑 |
 | --- | --- | --- |
@@ -33,7 +33,8 @@ MinimumSupportedApiVersion <= plugin.apiVersion <= CurrentApiVersion
 | 2.2 | 继续支持 | 新增跨纸片显示控制、公共软件 Settings API（`settings.read/update`）、settings `type: "action"` 命令按钮、`startupPaper.presentation: "hidden"`、提醒触发状态/事件及 Web Runtime 宿主事件订阅。 |
 | 2.3 | 继续支持 | 顶栏操作新增 `MenuOnly` / `menuOnly`，可仅显示在插件操作菜单。 |
 | 2.4 | 继续支持 | 支持通过 `notes.append` 向内置 Markdown 笔记追加图片，并开放 Runtime 跨纸片定制胶囊。 |
-| 2.5 | 当前最新 | 开放按声明类型作用于笔记或待办的插件底栏。 |
+| 2.5 | 继续支持 | 开放按声明类型作用于笔记或待办的插件底栏。 |
+| 2.6 | 当前最新 | Todo 快照与 mutation 新增四象限和绝对日/周计划字段、变化事件和 MCP 入出参。 |
 
 **升版规则：**当前 minor 正式发布后，只要新增向后兼容、插件可观察的新合同（manifest 字段/类型、permission、事件、公开 API surface 或新语义），下一批就升 minor；纯宿主内部实现、性能优化和 bugfix 不升。破坏已有插件合同才升 major。同一个尚未发布的 minor 可以一起收纳多项兼容新增，不需要每加一个字段就连续制造多个版本号。
 
@@ -253,7 +254,7 @@ Native 最终目录只保留运行所需内容。不要分发无必要的 PDB/XM
 | `description` | 插件说明 |
 | `locales` | 可选；覆盖宿主绘制的 manifest/settings 多语言文案，见 §3.4 |
 | `version` | 插件版本，必须能解析为 `Version` |
-| `apiVersion` | 新插件使用 `"2.5"`，兼容 `"2.1"`～`"2.4"` |
+| `apiVersion` | 新插件使用 `"2.6"`，兼容 `"2.1"`～`"2.5"` |
 | `stateVersion` | 宿主代管 JSON 的目标版本；同时用于 per-paper frontend state 和 provider Runtime state，至少为 1 |
 | `maxPaperInstances` | 可选；同一 Provider 最多允许存在的真实 Paper 数。省略默认 `1`，`0` 表示不限制；隐藏/折叠 Paper 仍计数 |
 | `entry` | Web 主页面或 Native 入口 DLL，必须位于插件目录内 |
@@ -691,6 +692,17 @@ const stop = papertodo.onHostEvent(['todo.reminderUpcoming'], async event => {
 ```
 
 纸片、待办、笔记与图片查询不提交编辑器或强制保存。读取内置 Markdown 笔记时直接包含尚未保存的实时编辑内容；没有活动编辑器时读取当前模型内容。自定义插件正文仍遵循下文的 state/capability 边界。外部写入如果目标就是同一张内置 Markdown，会先提交这张纸片尚未写回模型的用户文字，再执行插件/MCP修改；修改其他纸片不会因此调用无关第三方 Body 的 `Commit()`。核心 `data.json` 保存仍按正常规则同步内置 Markdown，不把第三方 Body `Commit()` 当作全局保存钩子。MCP 新建/追加同样允许设置新待办的初始属性，不额外要求完整写入；修改已有内容的权限不变。
+
+### Todo 象限与日/周计划（API 2.6）
+
+使用新字段的插件声明 `apiVersion: "2.6"`，继续通过 Workspace 和 PaperCommandService 的同一读写边界，不需要提醒 capability：
+
+- `TodoSnapshot.Quadrant` 为整数：0 未分类，1 重要且紧急，2 重要不紧急，3 紧急不重要，4 不重要不紧急；变化通过 `TodoChangedFields.Quadrant` 表示。
+- `PlannedDate` 是本地日历日（Native `DateOnly?`），无计划为 `null`。`PlannedByWeek=true` 表示整周，日期必须是该周周一；周结束日由宿主派生。缺少日期时按周标记无效。`TodoChangedFields.Plan` 描述这两个字段作为同一逻辑计划的变更。
+- `TodoCreateItem` 可直接携带初始象限和计划，权限与创建其他初始属性一致；`UpdateTodoRequest.Quadrant` 为可空整数，省略保持，0 清除，1～4 设置。
+- `UpdateTodoRequest.UpdatePlan=false` 保留旧计划，设为 `true` 时 `PlannedDate` / `PlannedByWeek` 原子替换，`PlannedDate=null` 清除计划。修改保留原值但请求非法日期/粒度仍然会验证失败。已有事项的更新仍需 `todos.update`。
+- MCP 创建、追加、读取与更新返回 `quadrant`、`planned_date`、`planned_by_week`。`planned_date` 只接受 `yyyy-MM-dd`；更新省略这些字段即保留，使用 `clear_plan=true` 清除，与提供 `planned_date` 或 `planned_by_week=true` 互斥。
+- 计划不会产生 `ReminderAt`，也不会被当成提醒调度。`order` 仍指底层手动位置；启用完成置底或纸片权重显示后，与可见位置可能不同。
 
 ### 6.1 正文读写边界
 
@@ -1302,7 +1314,7 @@ Native 插件是 fully trusted / unsandboxed .NET/WPF 代码，与 PaperTodo 当
 
 ### Manifest / Runtime
 
-- 新插件仍以 `apiVersion: "2.0"` 或更早版本为目标；新开发应使用 `2.5`，已有 `2.1`～`2.4` 插件继续兼容；
+- 新插件仍以 `apiVersion: "2.0"` 或更早版本为目标；新开发应使用 `2.6`，已有 `2.1`～`2.5` 插件继续兼容；
 - 插件目录名和 `id` 不一致；
 - `id` 使用非法字符或宿主保留 ID `data` / `data1`–`data5` / `builtin.markdown`；
 - Web 声明 `runtime`，但默认 `runtime.html` 不存在，或显式 `runtime` 路径不存在/跑出 Web `entry` 静态目录；
@@ -1369,7 +1381,7 @@ Native 插件是 fully trusted / unsandboxed .NET/WPF 代码，与 PaperTodo 当
 
 ## 14. 提交插件前
 
-- 新 `plugin.json` 使用当前目标 `apiVersion: "2.5"`，需要兼容旧宿主时声明对应版本；
+- 新 `plugin.json` 使用当前目标 `apiVersion: "2.6"`，需要兼容旧宿主时声明对应版本；
 - 所有 metadata 只在 `plugin.json` 中声明，Native 入口 DLL 只提供行为实现；
 - 声明 `runtime` 时：Native 实现 `IPaperPluginRuntimeProvider`；Web 默认提供 `entry` 同目录 `runtime.html`，或用 `runtime` 指定同一 Web 静态目录内的其他入口；
 - Runtime 需要插件设置时使用自己的 `context.Settings.Json` + `Settings.Subscribe(...)` / `papertodo.settings.get()` + `settingsChanged`，不借用隐藏 paper session；

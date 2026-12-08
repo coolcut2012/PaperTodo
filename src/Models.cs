@@ -4,6 +4,15 @@ using System.Text.Json.Serialization;
 
 namespace PaperTodo;
 
+public enum TodoQuadrant
+{
+    Unspecified = 0,
+    ImportantUrgent = 1,
+    ImportantNotUrgent = 2,
+    NotImportantUrgent = 3,
+    NotImportantNotUrgent = 4
+}
+
 public static class PaperTypes
 {
     public const string Todo = "todo";
@@ -568,6 +577,9 @@ public sealed class AppState
     public bool HideLinkedPapersFromCapsules { get; set; }
     public bool RunLinkedScriptCapsulesOnClick { get; set; }
     public int MaxTitleLength { get; set; } = PaperTitles.DefaultMaxTitleLength;
+    // Fresh workspaces already start with one capsule. Older documents receive the
+    // default single-capsule presentation once, without discarding later manual layouts.
+    public bool DefaultCapsuleLayoutApplied { get; set; } = true;
     public bool UseCapsuleCollapseAll { get; set; } = true;
     public bool UseCapsuleFreeQueues { get; set; }
     public bool CompactMasterCapsule { get; set; }
@@ -629,7 +641,7 @@ public sealed class AppState
     public Dictionary<string, bool> GlobalHotkeyEnabled { get; set; } = new();
     // Host-owned plugin enablement. Disabled plugins are still discovered from plugin.json, but
     // PaperTodo does not activate their Body, Runtime, shortcuts, or startupPaper.
-    public List<string> DisabledPluginIds { get; set; } = new();
+    public List<string> DisabledPluginIds { get; set; } = [CodexMcpPermission.PluginId];
     public bool DistinguishNumpadShortcutDigits { get; set; }
     public bool PreserveLinkedPaperHiddenStateInVisibilityShortcuts { get; set; } = true;
     // When true, edge-queue shortcuts expand the paper centered under the current mouse pointer
@@ -711,6 +723,10 @@ public sealed class PaperData
     }
 
     public string ActiveTabId { get; set; } = "";
+
+    // This display policy belongs to the whole paper, not its active tab.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AutoSortTodosByWeight { get; set; }
 
     [JsonIgnore]
     public PaperTabData ActiveTab
@@ -831,6 +847,16 @@ public sealed class PaperItem
     public string Text { get; set; } = "";
     public bool Done { get; set; }
     public int Order { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public TodoQuadrant Quadrant { get; set; }
+
+    // Week plans store their Monday, never an instant or an independent end date.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateOnly? PlannedDate { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool PlannedByWeek { get; set; }
 
     [JsonInclude]
     [JsonPropertyName("linkedNoteId")]
