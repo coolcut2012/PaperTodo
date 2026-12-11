@@ -39,6 +39,36 @@ internal static class CopyTranslationChecks
             escaped,
             "Todo text remains literal when translated to Markdown");
 
+        var report = TodoWeeklyReportFormatter.Build(
+        [
+            ("review PR", false),
+            ("ship fix", true),
+            ("write doc", false)
+        ], "Completed", "In progress");
+        Equal(
+            "Completed" + Environment.NewLine +
+            "- [x] ship fix" + Environment.NewLine + Environment.NewLine +
+            "In progress" + Environment.NewLine +
+            "- [ ] review PR" + Environment.NewLine +
+            "- [ ] write doc",
+            report,
+            "weekly report groups selected items by completion");
+        Equal(
+            "",
+            TodoWeeklyReportFormatter.Build([], "Completed", "In progress"),
+            "empty weekly report selection produces empty text");
+        Equal(
+            "Completed" + Environment.NewLine +
+            "- [x] \\# heading-looking text" + Environment.NewLine + Environment.NewLine +
+            "In progress" + Environment.NewLine +
+            "- [ ] literal \\*\\*stars\\*\\*",
+            TodoWeeklyReportFormatter.Build(
+            [
+                ("literal **stars**", false),
+                ("# heading-looking text", true)
+            ], "Completed", "In progress"),
+            "weekly report preserves Todo text as literal Markdown");
+
         Console.WriteLine("PASS copy translation checks");
     }
 

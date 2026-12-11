@@ -1322,6 +1322,9 @@ PaperTodo を手動でもう一度開いてください。問題が繰り返さ�
   </data>
   <data name="MenuSelectedTodoCount" xml:space="preserve"><value>{0} 件を選択中</value></data>
   <data name="MenuCopySelectedTodos" xml:space="preserve"><value>選択項目をコピー</value></data>
+  <data name="MenuGenerateWeeklyReport" xml:space="preserve"><value>週報としてコピー</value></data>
+  <data name="WeeklyReportCompletedSection" xml:space="preserve"><value>完了</value></data>
+  <data name="WeeklyReportInProgressSection" xml:space="preserve"><value>進行中</value></data>
   <data name="MenuCompleteSelectedTodos" xml:space="preserve"><value>すべて完了</value></data>
   <data name="MenuUncompleteSelectedTodos" xml:space="preserve"><value>すべて未完了に戻す</value></data>
   <data name="MenuDeleteSelectedTodos" xml:space="preserve"><value>選択した {0} 件を削除</value></data>

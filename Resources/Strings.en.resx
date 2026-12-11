@@ -1322,6 +1322,9 @@ When off, open at the docked edge or remembered position.</value>
   </data>
   <data name="MenuSelectedTodoCount" xml:space="preserve"><value>{0} items selected</value></data>
   <data name="MenuCopySelectedTodos" xml:space="preserve"><value>Copy selected items</value></data>
+  <data name="MenuGenerateWeeklyReport" xml:space="preserve"><value>Copy as weekly report</value></data>
+  <data name="WeeklyReportCompletedSection" xml:space="preserve"><value>Completed</value></data>
+  <data name="WeeklyReportInProgressSection" xml:space="preserve"><value>In progress</value></data>
   <data name="MenuCompleteSelectedTodos" xml:space="preserve"><value>Complete all</value></data>
   <data name="MenuUncompleteSelectedTodos" xml:space="preserve"><value>Mark all incomplete</value></data>
   <data name="MenuDeleteSelectedTodos" xml:space="preserve"><value>Delete {0} selected items</value></data>

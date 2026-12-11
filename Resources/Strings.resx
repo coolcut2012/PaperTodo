@@ -1358,6 +1358,15 @@
   <data name="MenuCopySelectedTodos" xml:space="preserve">
     <value>复制所选项目</value>
   </data>
+  <data name="MenuGenerateWeeklyReport" xml:space="preserve">
+    <value>复制为周报</value>
+  </data>
+  <data name="WeeklyReportCompletedSection" xml:space="preserve">
+    <value>已完成</value>
+  </data>
+  <data name="WeeklyReportInProgressSection" xml:space="preserve">
+    <value>进行中</value>
+  </data>
   <data name="MenuCompleteSelectedTodos" xml:space="preserve">
     <value>全部完成</value>
   </data>

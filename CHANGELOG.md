@@ -26,6 +26,8 @@ This log is written for general and power users alike. It focuses on user-facing
 
 #### Todo Quadrants & Planning
 
+- **Copy selected todos as a weekly report.** Multi-select todos on one paper and choose **Copy as weekly report** to paste a plain-text report with **Completed** and **In progress** sections. Only the selected items are included; this first version does not call AI or combine papers.
+
 - **Four quadrants and weighted ordering.** Right-click a todo to choose its important/urgent quadrant and show a compact marker. Each paper independently switches between Manual order and Sort by quadrant weight under Todo order. Equal weights put planned dates first, then retain the original manual order. Returning to manual mode restores the previous arrangement.
 - **Insert a planned date or weekday from the context menu.** Choose today, tomorrow, a concrete weekday this or next week, the whole next week, or another date from the calendar. A week stores its actual date range rather than moving as time passes. Dates appear in separate item markers without changing todo text or creating a reminder; existing timed reminders work independently.
 

@@ -23,5 +23,6 @@
     <Compile Include="..\..\src\MarkdownListEditing.cs" Link="MarkdownListEditing.cs" />
     <Compile Include="..\..\src\MarkdownImageReferences.cs" Link="MarkdownImageReferences.cs" />
     <Compile Include="..\..\src\TodoClipboardFormatter.cs" Link="TodoClipboardFormatter.cs" />
+    <Compile Include="..\..\src\TodoWeeklyReportFormatter.cs" Link="TodoWeeklyReportFormatter.cs" />
   </ItemGroup>
 </Project>

@@ -160,6 +160,7 @@ internal static class TodoContextMenuChecks
                     controller.State.Papers.Single(paper => paper.Id == PaperId).Items.Take(2)
                         .Select(item => (item.Text, item.Done))),
                 "translated copy did not use the selected current Todos");
+
             await Close();
 
             opened = await Open(editors["apps"], "apps");

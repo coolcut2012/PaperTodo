@@ -699,6 +699,20 @@ public sealed partial class PaperWindow
         return ClipboardHelper.TrySetText(text);
     }
 
+    private void CopyWeeklyReport(IReadOnlyList<PaperItem> items)
+    {
+        var report = TodoWeeklyReportFormatter.Build(
+            items.Select(item => (item.Text, item.Done)).ToArray(),
+            Strings.Get("WeeklyReportCompletedSection"),
+            Strings.Get("WeeklyReportInProgressSection"));
+        if (report.Length == 0)
+        {
+            return;
+        }
+
+        ClipboardHelper.TrySetText(report);
+    }
+
     private bool TryClearTodoSelectionFromEscape()
     {
         if (_todoSweepSelection == null && _selectedTodoItemIds.Count == 0)
@@ -792,6 +806,9 @@ public sealed partial class PaperWindow
         menu.Items.Add(MenuItem(
             Strings.Get("MenuCopySelectedTodos"),
             (_, _) => TryCopySelectedTodoItems()));
+        menu.Items.Add(MenuItem(
+            Strings.Get("MenuGenerateWeeklyReport"),
+            (_, _) => CopyWeeklyReport(selected)));
         menu.Items.Add(MenuItem(
             selected.All(candidate => candidate.Done)
                 ? Strings.Get("MenuUncompleteSelectedTodos")
