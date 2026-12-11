@@ -67,8 +67,10 @@ public sealed partial class PaperWindow
                 Focusable = true,
                 IsTabStop = true,
                 Cursor = selected ? Cursors.IBeam : Cursors.Hand,
-                Margin = new Thickness(0, 0, 2, 0),
+                Margin = new Thickness(0, 0, 4, 0),
                 Padding = new Thickness(4, 0, 4, 0),
+                BorderThickness = new Thickness(1),
+                BorderBrush = Brushes.Transparent,
                 MinWidth = 36,
                 MaxWidth = 96,
                 Background = selected ? HoverBrush : Brushes.Transparent,
@@ -76,6 +78,8 @@ public sealed partial class PaperWindow
             };
             var title = PaperTitles.DisplayTitle(tab, index + 1, _controller.State.MaxTitleLength);
             AutomationProperties.SetName(header, title);
+            if (!selected)
+                header.SetResourceReference(Border.BorderBrushProperty, "TitleBarDividerBrushKey");
             header.Content = selected ? _titleEditLayer : new TextBlock
             {
                 Text = title,

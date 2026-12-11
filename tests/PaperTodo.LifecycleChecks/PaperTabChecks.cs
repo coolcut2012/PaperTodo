@@ -33,6 +33,9 @@ internal static class PaperTabChecks
         var rootTodo = paper.ActiveTab;
         Require(rootTodo.Type == PaperTypes.Todo && rootTodo.Items.Single().Text == "root todo",
             "the expanded fixture did not start with its own Todo page");
+        Require(HeaderButtons(window, paper).Count == 0 &&
+                ReferenceEquals(((Border)Field(window, "_topBarTitleHost")).Child, Field(window, "_titleEditLayer")),
+            "a single page must stay a plain title editor without tab headers");
 
         await AddTab(window, paper, PaperTypes.Note);
         var passwordNote = paper.ActiveTab;
@@ -49,6 +52,25 @@ internal static class PaperTabChecks
         await Idle();
         Require(AutomationProperties.GetName(Header(window, paper, passwordNote.Id)) == "密码",
             "the actual Tab header did not display the edited custom title");
+
+        var boundaryHeaders = paper.Tabs.Select(tab => Header(window, paper, tab.Id)).ToList();
+        var boundaryActive = Header(window, paper, paper.ActiveTabId);
+        Require(boundaryHeaders.All(header => header.BorderThickness.Left > 0),
+            "tab headers must expose a visible border thickness");
+        Require(boundaryHeaders.Where(header => !ReferenceEquals(header, boundaryActive))
+                .All(header => header.BorderBrush is not null),
+            "unselected tab headers must have a theme border brush");
+        Require(boundaryHeaders.Skip(1).All(header => header.Margin.Right >= 4),
+            "tab headers need visible spacing between clickable targets");
+
+        window.UpdateTheme();
+        await Idle();
+        var refreshedHeaders = paper.Tabs.Select(tab => Header(window, paper, tab.Id)).ToList();
+        var refreshedActive = Header(window, paper, paper.ActiveTabId);
+        Require(refreshedHeaders.All(header => header.BorderThickness.Left > 0) &&
+                refreshedHeaders.Where(header => !ReferenceEquals(header, refreshedActive))
+                    .All(header => header.BorderBrush is not null),
+            "theme refresh rebuilt tab headers without visible border brushes");
 
         await SelectTab(window, paper, rootTodo.Id);
         Require(paper.Id == paperId && passwordNote.Content == NoteBody,

@@ -550,6 +550,8 @@ public sealed partial class PaperWindow : Window
         border.Name = "Bd";
         border.SetValue(Border.CornerRadiusProperty, new DynamicResourceExtension("SkinButtonRadiusKey"));
         border.SetValue(Border.BackgroundProperty, new TemplateBindingExtension(Control.BackgroundProperty));
+        border.SetValue(Border.BorderBrushProperty, new TemplateBindingExtension(Control.BorderBrushProperty));
+        border.SetValue(Border.BorderThicknessProperty, new TemplateBindingExtension(Control.BorderThicknessProperty));
         border.SetValue(Border.PaddingProperty, new TemplateBindingExtension(Control.PaddingProperty));
 
         var content = new FrameworkElementFactory(typeof(ContentPresenter));
