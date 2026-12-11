@@ -22,6 +22,7 @@ This log is written for general and power users alike. It focuses on user-facing
 
 #### Paper Tabs
 
+- **Clearer tab boundaries.** When a paper has multiple tabs, unselected tabs now have a thin themed outline and spacing so each click target is easy to see; the active tab keeps its existing title-editing behavior.
 - **Todo and note tabs within one paper.** Use **＋** beside the paper title to create and activate a tab with its own title and todo or Markdown content; click a tab to switch, or click the active tab to rename it (`Enter`/focus loss saves, `Esc` cancels). Existing single-page papers become the first tab automatically. All tabs share the paper's window, layout, visibility and Paper ID; search and bulk export cover built-in tabs, while existing plugin/MCP operations still address the active tab by Paper ID. A name such as “Password” is only a title and provides no encryption, masking or unlocking.
 
 #### Todo Quadrants & Planning
