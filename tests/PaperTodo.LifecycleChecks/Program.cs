@@ -11,7 +11,7 @@ internal static class Program
 {
     private const BindingFlags Private = BindingFlags.Instance | BindingFlags.Static | BindingFlags.NonPublic;
     private const string FixtureMarker = ".papertodo-lifecycle-fixture";
-    private static readonly string[] Cases = ["default-capsules", "native-free-queue-review", "native-free-queues", "startup", "missing-monitor", "master-queue-transfer", "master-queue-cancel", "master-queue-drag-preparation", "master-queue-drop-handoff", "master-queue-membership", "master-queue-mutations", "master-queue-hide", "master-queue-hidden-retains-collapse", "master-queue-disconnect", "master-queue-merge", "master-queue-merge-collapsed", "master-queue-lightweight-handoff", "controller-hide-create-reentry", "controller-hide-show-reentry", "controller-zorder-create-reentry", "controller-close-delete-reentry", "todo-visibility", "real-exit", "early-expand", "edge-expand-foreground", "expanded-paper-display-recovery", "cancel-prewarm", "real-exit-scripts", "early-exit", "todo-context-menu", "todo-planning", "todo-history", "weekly-report", "paper-tabs", "paper-bottom-bar", "paper-bindings", "plugin-capsule-preview"];
+    private static readonly string[] Cases = ["default-capsules", "native-free-queue-review", "native-free-queues", "startup", "missing-monitor", "master-queue-transfer", "master-queue-cancel", "master-queue-drag-preparation", "master-queue-drop-handoff", "master-queue-membership", "master-queue-mutations", "master-queue-hide", "master-queue-hidden-retains-collapse", "master-queue-disconnect", "master-queue-merge", "master-queue-merge-collapsed", "master-queue-lightweight-handoff", "controller-hide-create-reentry", "controller-hide-show-reentry", "controller-zorder-create-reentry", "controller-close-delete-reentry", "todo-visibility", "real-exit", "early-expand", "edge-expand-foreground", "expanded-paper-display-recovery", "cancel-prewarm", "real-exit-scripts", "early-exit", "todo-context-menu", "todo-planning", "todo-history", "weekly-report", "tray-double-click", "paper-tabs", "paper-bottom-bar", "paper-bindings", "plugin-capsule-preview"];
 
     [STAThread]
     private static int Main(string[] args)
@@ -231,6 +231,7 @@ internal static class Program
         if (name is "todo-context-menu" or "todo-planning" or "paper-bindings")
             TodoContextMenuChecks.Prepare(state);
         if (name == "weekly-report") TodoWeeklyReportChecks.Prepare(state);
+        if (name == "tray-double-click") TrayDoubleClickChecks.Prepare(state);
         if (name == "paper-bindings")
         {
             state.ExperimentalWindowTethering = true;
@@ -261,6 +262,11 @@ internal static class Program
             if (name == "weekly-report")
             {
                 await TodoWeeklyReportChecks.Run(controller, windows);
+                return;
+            }
+            if (name == "tray-double-click")
+            {
+                await TrayDoubleClickChecks.Run(controller);
                 return;
             }
             var visible = windows.Values.Count(window => window.HasVisibleSurface);

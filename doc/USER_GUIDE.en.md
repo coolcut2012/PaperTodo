@@ -89,7 +89,7 @@ When you start `PaperTodo.exe`:
 - Only the first todo paper's edge capsule appears by default. Other papers remain available from the tray without appearing on the desktop. Upgraded data receives this clean default layout once without deleting any notes or todos; later manual visibility and capsule layouts are still saved. A single capsule has no separate queue-collapse button.
 - The PaperTodo icon stays in the Windows notification area (system tray).
 
-PaperTodo has no central management window. Each paper is an independent desktop window, and the tray icon is the global entry point. **Double-click the tray icon** to bring papers back into view if they are covered or off-screen.
+PaperTodo has no central management window. Each paper is an independent desktop window, and the tray icon is the global entry point. **Double-click the tray icon** to bring back the default todo paper (or the first paper when there is no todo paper); show other papers individually from the tray menu.
 
 Each workspace supports up to **200 papers**. Collapsing or hiding a paper preserves it and does not free up a slot; delete papers you no longer need.
 
@@ -156,7 +156,7 @@ New installations pin **Drag to Associate**, **Switch Workspace**, **New Note**,
 | Action | Where It Goes | Data Retention | How to Restore |
 | :--- | :--- | :--- | :--- |
 | **Collapse** | Edge capsule or floating desktop capsule | Preserved | Click the capsule |
-| **Hide** | Leaves the desktop and edge queue; the app stays running | Preserved | Click it in the tray list or double-click the tray icon |
+| **Hide** | Leaves the desktop and edge queue; the app stays running | Preserved | Click it in the tray list; double-click the tray icon shows only the default paper |
 | **Delete** | Removed from the current workspace | Content deleted | Deleting from the paper menu opens a confirmation dialog, even for empty papers |
 | **Exit** | Saves data and closes PaperTodo | Preserved on disk | Run `PaperTodo.exe` again |
 

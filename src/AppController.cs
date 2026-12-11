@@ -1953,6 +1953,26 @@ public sealed partial class AppController : IDisposable
         ShowPapersBatch(State.Papers.ToList());
     }
 
+    public PaperData? GetDefaultPaperForTrayDoubleClick() =>
+        State.Papers.FirstOrDefault(paper => paper.Type == PaperTypes.Todo) ??
+        State.Papers.FirstOrDefault();
+
+    public void ShowDefaultPaperForTrayDoubleClick()
+    {
+        if (IsExiting) return;
+        var target = GetDefaultPaperForTrayDoubleClick();
+        if (target == null) return;
+
+        var alreadyVisible = target.IsVisible;
+        ShowPaper(target, activate: true);
+        if (alreadyVisible)
+            BringPaperToFront(target);
+
+        ArrangeDeepCapsules(animate: State.EnableAnimations);
+        RefreshTrayMenu();
+        MarkDirty();
+    }
+
     private void ShowPapersBatch(IReadOnlyList<PaperData> papersToShow)
     {
         if (IsExiting)

@@ -26,6 +26,8 @@ This log is written for general and power users alike. It focuses on user-facing
 
 #### Todo Quadrants & Planning
 
+- **Tray double-click shows one default paper.** Double-clicking the tray icon now brings back the default todo paper, or the first paper when no todo paper exists, instead of showing every paper at once. Show other papers individually from the tray menu.
+
 - **Copy selected todos as a weekly report.** Multi-select todos on one paper and choose **Copy as weekly report** to paste a plain-text report with **Completed** and **In progress** sections. Only the selected items are included; this first version does not call AI or combine papers.
 
 - **Four quadrants and weighted ordering.** Right-click a todo to choose its important/urgent quadrant and show a compact marker. Each paper independently switches between Manual order and Sort by quadrant weight under Todo order. Equal weights put planned dates first, then retain the original manual order. Returning to manual mode restores the previous arrangement.

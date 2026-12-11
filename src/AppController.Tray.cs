@@ -57,7 +57,7 @@ public sealed partial class AppController
             Application.Current.Dispatcher.Invoke(() =>
             {
                 RefreshTopmostForForegroundWindow(forceGlobalScan: true);
-                ShowAllPapers();
+                ShowDefaultPaperForTrayDoubleClick();
             });
         };
 
